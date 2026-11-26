@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "skills": {
+    "feature-clarify": {
+      "source": "thr3a/Skills",
+      "sourceType": "github",
+      "skillPath": "skills/feature-clarify/SKILL.md",
+      "computedHash": "7bfb456d0fc2a189958405d56ee1cd65a0a8023472bcb4497859224831401dac"
+    },
+    "git-commit-split": {
+      "source": "thr3a/Skills",
+      "sourceType": "github",
+      "skillPath": "skills/git-commit-split/SKILL.md",
+      "computedHash": "f101f23f538ac4eeb4061736c72bd35f2ed2c04c2c474fe8a4d0df316ea0dc7d"
+    },
+    "mantine-colors": {
+      "source": "thr3a/Skills",
+      "sourceType": "github",
+      "skillPath": "skills/mantine-colors/SKILL.md",
+      "computedHash": "70561795fa70802ba303da1400b44a29f214a0faf2439fbf986195989e5b7084"
+    },
+    "mantine-style-props": {
+      "source": "thr3a/Skills",
+      "sourceType": "github",
+      "skillPath": "skills/mantine-style-props/SKILL.md",
+      "computedHash": "d66797677bc5eca9e19123deb058dbf5e00b469afa1752e45d9dcfb56c6e4c50"
+    },
+    "playwright-cli": {
+      "source": "microsoft/playwright-cli",
+      "sourceType": "github",
+      "skillPath": "skills/playwright-cli/SKILL.md",
+      "computedHash": "d2ea99c86b1c7c4a2800f7f1594c20b46da237a9f4fe199f6dd93d89b27faaf0"
+    }
+  }
+}
