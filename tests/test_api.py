@@ -86,3 +86,23 @@ def test_image(client):
 def test_image_not_found(client):
     assert client.get("/artworks/3/image").status_code == 404
     assert client.get("/artworks/999/image").status_code == 404
+
+
+def test_facets(client):
+    res = client.get("/facets")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["style"] == [
+        {"value": "Post-Impressionism", "count": 2},
+        {"value": "Impressionism", "count": 1},
+    ]
+    assert body["genre"] == [
+        {"value": "landscape", "count": 2},
+        {"value": "still life", "count": 1},
+    ]
+    assert body["artist_name"][0] == {"value": "Vincent van Gogh", "count": 2}
+
+
+def test_cors(client):
+    res = client.get("/facets", headers={"Origin": "http://localhost:5173"})
+    assert res.headers["access-control-allow-origin"] == "*"

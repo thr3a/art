@@ -1,14 +1,281 @@
-import { Container, Title } from '@mantine/core';
+import {
+  ActionIcon,
+  Alert,
+  AspectRatio,
+  Box,
+  Button,
+  Card,
+  Center,
+  Container,
+  Group,
+  Image,
+  Loader,
+  NumberInput,
+  Pagination,
+  Select,
+  SimpleGrid,
+  Stack,
+  Text,
+  TextInput,
+  Title
+} from '@mantine/core';
+import { IconArrowsShuffle, IconSearch } from '@tabler/icons-react';
+import { type FormEvent, useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import {
+  type ArtworkList,
+  artistLabel,
+  type Facets,
+  type FacetValue,
+  fetchArtworks,
+  fetchFacets,
+  imageUrl,
+  isSort,
+  PAGE_SIZE,
+  type Sort
+} from '../api';
+
+const SORT_OPTIONS: { value: Sort; label: string }[] = [
+  { value: 'id', label: 'ID 順' },
+  { value: 'year', label: '制作年 (古い順)' },
+  { value: 'year_desc', label: '制作年 (新しい順)' },
+  { value: 'random', label: 'ランダム' }
+];
+
+const FILTER_KEYS = ['q', 'artist_name', 'style', 'genre', 'year_from', 'year_to'] as const;
+
+const randomSeed = () => Math.floor(Math.random() * 1_000_000);
+
+const toOptions = (values: FacetValue[] | undefined) =>
+  (values ?? []).map((f) => ({ value: f.value, label: `${f.value} (${f.count})` }));
+
+const pageOf = (params: URLSearchParams) => {
+  const page = Number(params.get('page'));
+  return Number.isInteger(page) && page >= 1 ? page : 1;
+};
+
+// URL クエリから API へ渡すパラメータを組み立てる
+const toApiParams = (params: URLSearchParams) => {
+  const api = new URLSearchParams();
+  for (const key of FILTER_KEYS) {
+    const v = params.get(key);
+    if (v) api.set(key, v);
+  }
+  const sort = params.get('sort');
+  if (isSort(sort)) api.set('sort', sort);
+  const seed = params.get('seed');
+  if (seed) api.set('seed', seed);
+  api.set('limit', String(PAGE_SIZE));
+  api.set('offset', String((pageOf(params) - 1) * PAGE_SIZE));
+  return api;
+};
+
+type FiltersProps = {
+  params: URLSearchParams;
+  facets: Facets | null;
+  onChange: (updates: Record<string, string | null>) => void;
+};
+
+// 入力途中の値は手元に持ち、Enter か検索ボタンで URL に反映する
+const Filters = ({ params, facets, onChange }: FiltersProps) => {
+  const [q, setQ] = useState(params.get('q') ?? '');
+  const [yearFrom, setYearFrom] = useState<string | number>(params.get('year_from') ?? '');
+  const [yearTo, setYearTo] = useState<string | number>(params.get('year_to') ?? '');
+  const sortParam = params.get('sort');
+  const sort: Sort = isSort(sortParam) ? sortParam : 'id';
+
+  const textUpdates = () => ({
+    q: q.trim() || null,
+    year_from: yearFrom === '' ? null : String(yearFrom),
+    year_to: yearTo === '' ? null : String(yearTo)
+  });
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    onChange(textUpdates());
+  };
+
+  const facetSelect = (key: 'artist_name' | 'style' | 'genre', label: string, values: FacetValue[] | undefined) => (
+    <Select
+      label={label}
+      placeholder='すべて'
+      data={toOptions(values)}
+      value={params.get(key)}
+      onChange={(v) => onChange({ ...textUpdates(), [key]: v })}
+      searchable
+      clearable
+      limit={200}
+      nothingFoundMessage='該当なし'
+      disabled={!facets}
+    />
+  );
+
+  return (
+    <form onSubmit={submit}>
+      <Stack gap='xs'>
+        <SimpleGrid cols={{ base: 1, sm: 2, md: 4 }} spacing='xs'>
+          <TextInput
+            label='キーワード'
+            placeholder='タイトル・作者・タグ・説明'
+            value={q}
+            onChange={(e) => setQ(e.currentTarget.value)}
+          />
+          {facetSelect('artist_name', '作者', facets?.artist_name)}
+          {facetSelect('style', 'スタイル', facets?.style)}
+          {facetSelect('genre', 'ジャンル', facets?.genre)}
+        </SimpleGrid>
+        <Group gap='xs' align='flex-end'>
+          <NumberInput label='制作年 (から)' w={140} value={yearFrom} onChange={setYearFrom} allowDecimal={false} />
+          <NumberInput label='制作年 (まで)' w={140} value={yearTo} onChange={setYearTo} allowDecimal={false} />
+          <Select
+            label='並び順'
+            w={180}
+            data={SORT_OPTIONS}
+            value={sort}
+            allowDeselect={false}
+            onChange={(v) =>
+              onChange({
+                ...textUpdates(),
+                sort: v === 'id' ? null : v,
+                seed: v === 'random' ? String(randomSeed()) : null
+              })
+            }
+          />
+          {sort === 'random' && (
+            <ActionIcon
+              size='lg'
+              variant='default'
+              aria-label='シャッフル'
+              onClick={() => onChange({ ...textUpdates(), seed: String(randomSeed()) })}
+            >
+              <IconArrowsShuffle size={18} />
+            </ActionIcon>
+          )}
+          <Button type='submit' leftSection={<IconSearch size={16} />}>
+            検索
+          </Button>
+          <Button variant='subtle' color='gray' component={Link} to='/'>
+            リセット
+          </Button>
+        </Group>
+      </Stack>
+    </form>
+  );
+};
 
 export default function Home() {
+  const [params, setParams] = useSearchParams();
+  const [facets, setFacets] = useState<Facets | null>(null);
+  const [list, setList] = useState<ArtworkList | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const search = params.toString();
+  const page = pageOf(params);
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    fetchFacets(ctrl.signal)
+      .then(setFacets)
+      .catch((e: unknown) => {
+        if (!ctrl.signal.aborted) setError(`候補の取得に失敗しました: ${String(e)}`);
+      });
+    return () => ctrl.abort();
+  }, []);
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    setLoading(true);
+    fetchArtworks(toApiParams(new URLSearchParams(search)), ctrl.signal)
+      .then((res) => {
+        setList(res);
+        setError(null);
+      })
+      .catch((e: unknown) => {
+        if (!ctrl.signal.aborted) setError(`一覧の取得に失敗しました: ${String(e)}`);
+      })
+      .finally(() => {
+        if (!ctrl.signal.aborted) setLoading(false);
+      });
+    return () => ctrl.abort();
+  }, [search]);
+
+  // 条件を変えたら 1 ページ目に戻す
+  const updateFilters = (updates: Record<string, string | null>) => {
+    const next = new URLSearchParams(params);
+    for (const [key, value] of Object.entries(updates)) {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    }
+    next.delete('page');
+    setParams(next);
+  };
+
+  const changePage = (p: number) => {
+    const next = new URLSearchParams(params);
+    if (p === 1) next.delete('page');
+    else next.set('page', String(p));
+    setParams(next);
+    window.scrollTo({ top: 0 });
+  };
+
+  const totalPages = list ? Math.max(1, Math.ceil(list.total / PAGE_SIZE)) : 1;
+
   return (
-    <Container maw={400}>
-      <Title mt={'sm'} order={2}>
-        Mantine Vite template
-      </Title>
-      <Title order={6} mb={'sm'} c={'dimmed'}>
-        Mantine Vite template
-      </Title>
+    <Container size='xl' py='md'>
+      <Stack>
+        <Title order={2}>WikiArt Viewer</Title>
+        {/* URL が変わったら入力欄を URL の値で作り直す */}
+        <Filters key={search} params={params} facets={facets} onChange={updateFilters} />
+        {error && <Alert color='red'>{error}</Alert>}
+        {list && (
+          <Group justify='space-between'>
+            <Text size='sm' c='dimmed'>
+              {list.total.toLocaleString()} 件中 {list.total === 0 ? 0 : list.offset + 1} -{' '}
+              {Math.min(list.offset + PAGE_SIZE, list.total)} 件
+            </Text>
+            {loading && <Loader size='xs' />}
+          </Group>
+        )}
+        {!list && loading && (
+          <Center py='xl'>
+            <Loader />
+          </Center>
+        )}
+        {list && (
+          <SimpleGrid cols={{ base: 2, xs: 3, sm: 4, md: 5, lg: 6 }} spacing='sm' opacity={loading ? 0.5 : 1}>
+            {list.items.map((item) => (
+              <Card
+                key={item.id}
+                component={Link}
+                to={`/artworks/${item.id}`}
+                state={{ search }}
+                padding='xs'
+                withBorder
+              >
+                <Card.Section>
+                  <AspectRatio ratio={1}>
+                    <Image src={imageUrl(item.id)} alt={item.title ?? ''} fit='cover' loading='lazy' bg='gray.1' />
+                  </AspectRatio>
+                </Card.Section>
+                <Box pt='xs'>
+                  <Text size='sm' lineClamp={1} title={item.title ?? ''}>
+                    {item.title ?? '(無題)'}
+                  </Text>
+                  <Text size='xs' c='dimmed' lineClamp={1}>
+                    {artistLabel(item.artist_name)}
+                    {item.year ? ` · ${item.year}` : ''}
+                  </Text>
+                </Box>
+              </Card>
+            ))}
+          </SimpleGrid>
+        )}
+        {list && list.total > PAGE_SIZE && (
+          <Center>
+            <Pagination total={totalPages} value={page} onChange={changePage} siblings={2} />
+          </Center>
+        )}
+      </Stack>
     </Container>
   );
 }

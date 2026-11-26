@@ -7,11 +7,14 @@ from typing import Annotated, Literal
 import duckdb
 import pyarrow.parquet as pq
 from fastapi import FastAPI, HTTPException, Path as PathParam, Query, Response
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from wikiart.config import DATA_DIR, DEFAULT_LIMIT, INDEX_PATH, MAX_LIMIT, ROW_GROUP_CACHE
 
 app = FastAPI(title="WikiArt API")
+# 個人用の閲覧フロントから別ポートで叩くため全オリジンを許可する
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET"])
 
 _con = duckdb.connect(str(INDEX_PATH), read_only=True)
 _local = threading.local()
@@ -136,6 +139,41 @@ def list_artworks(
     ).fetchall()
     items = [ArtworkSummary(**dict(zip(ArtworkSummary.model_fields, r))) for r in rows]
     return ArtworkList(total=total, limit=limit, offset=offset, items=items)
+
+
+class FacetValue(BaseModel):
+    value: str
+    count: int
+
+
+class Facets(BaseModel):
+    style: list[FacetValue]
+    genre: list[FacetValue]
+    artist_name: list[FacetValue]
+
+
+# 作者不明の作品は artist_name がこの文字になっている
+UNKNOWN_ARTIST = "\uffff"
+
+
+@cache
+def load_facets() -> Facets:
+    # 索引は読み取り専用なので一度集計すれば使い回せる
+    def values(column: str) -> list[FacetValue]:
+        rows = db().execute(
+            f"SELECT {column}, count(*) AS n FROM artworks "
+            f"WHERE {column} IS NOT NULL AND {column} <> ? "
+            f"GROUP BY 1 ORDER BY n DESC, 1",
+            [UNKNOWN_ARTIST],
+        ).fetchall()
+        return [FacetValue(value=v, count=n) for v, n in rows]
+
+    return Facets(style=values("style"), genre=values("genre"), artist_name=values("artist_name"))
+
+
+@app.get("/facets", response_model=Facets)
+def get_facets() -> Facets:
+    return load_facets()
 
 
 @app.get("/artworks/{art_id}", response_model=ArtworkDetail)
