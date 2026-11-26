@@ -1,13 +1,14 @@
 import argparse
+import os
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="WikiArt parquet viewer")
-    parser.add_argument("--host", default="0.0.0.0")
-    parser.add_argument("--port", type=int, default=5000)
-    parser.add_argument("--debug", action="store_true")
+    parser = argparse.ArgumentParser(description="WikiArt data API")
+    parser.add_argument("--host", default=os.environ.get("WIKIART_HOST", "0.0.0.0"))
+    parser.add_argument("--port", type=int, default=int(os.environ.get("WIKIART_PORT", "8000")))
+    parser.add_argument("--reload", action="store_true")
     args = parser.parse_args()
 
-    from wikiart.app import app
+    import uvicorn
 
-    app.run(host=args.host, port=args.port, debug=args.debug, threaded=True)
+    uvicorn.run("wikiart.app:app", host=args.host, port=args.port, reload=args.reload)

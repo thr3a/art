@@ -2,126 +2,150 @@ import bisect
 import threading
 from functools import cache, lru_cache
 from pathlib import Path
+from typing import Annotated, Literal
 
 import duckdb
 import pyarrow.parquet as pq
-from flask import Flask, Response, abort, render_template, request
+from fastapi import FastAPI, HTTPException, Path as PathParam, Query, Response
+from pydantic import BaseModel
 
-from wikiart.config import DATA_DIR, INDEX_PATH, PER_PAGE, ROW_GROUP_CACHE
+from wikiart.config import DATA_DIR, DEFAULT_LIMIT, INDEX_PATH, MAX_LIMIT, ROW_GROUP_CACHE
 
-app = Flask(__name__)
-
-
-@app.template_filter("combine")
-def combine(d: dict, **overrides) -> dict:
-    return {**d, **overrides}
-
+app = FastAPI(title="WikiArt API")
 
 _con = duckdb.connect(str(INDEX_PATH), read_only=True)
 _local = threading.local()
 
 
 def db() -> duckdb.DuckDBPyConnection:
-    # DuckDB の接続はスレッド間で共有できないのでスレッドごとに cursor を持つ
+    # DuckDB の接続はスレッド間で共有できないのでスレッドごとに cursor を持つ。
+    # エンドポイントは同期関数 (def) にしてスレッドプールで実行させる
     if not hasattr(_local, "cur"):
         _local.cur = _con.cursor()
     return _local.cur
 
 
-SORTS = {
+Sort = Literal["id", "year", "year_desc", "random"]
+
+SORTS: dict[str, str] = {
     "id": "id",
     "year": "year NULLS LAST, id",
     "year_desc": "year DESC NULLS LAST, id",
     "random": "hash(id + ?), id",
 }
 
-DETAIL_FIELDS = [
-    "title", "artist_name", "completion_year", "year_as_string", "style", "genre",
-    "period", "material", "technique", "location", "series", "size_x", "size_y",
-    "diameter", "width", "height", "tags", "description", "content_id",
-    "artist_slug", "artwork_slug", "file", "row",
-]
+
+class ArtworkSummary(BaseModel):
+    id: int
+    title: str | None
+    artist_name: str | None
+    year: str | None
+    width: int | None
+    height: int | None
 
 
-@cache
-def facet(column: str) -> list[tuple[str, int]]:
-    assert column in ("style", "genre", "artist_name")
-    return db().execute(
-        f"SELECT {column}, count(*) c FROM artworks WHERE {column} IS NOT NULL "
-        "GROUP BY 1 ORDER BY c DESC, 1"
-    ).fetchall()
+class ArtworkList(BaseModel):
+    total: int
+    limit: int
+    offset: int
+    items: list[ArtworkSummary]
 
 
-def build_where(args) -> tuple[str, list]:
+class ArtworkDetail(BaseModel):
+    id: int
+    title: str | None
+    artist_name: str | None
+    completion_year: str | None
+    year_as_string: str | None
+    style: str | None
+    genre: str | None
+    period: str | None
+    material: str | None
+    technique: str | None
+    location: str | None
+    series: str | None
+    size_x: str | None
+    size_y: str | None
+    diameter: str | None
+    width: int | None
+    height: int | None
+    tags: str | None
+    description: str | None
+    content_id: str | None
+    artist_slug: str | None
+    artwork_slug: str | None
+    artwork_url: str | None
+    source_image_url: str | None
+    file: str
+    row: int
+
+
+DETAIL_FIELDS = list(ArtworkDetail.model_fields)
+
+
+def build_where(
+    q: str | None,
+    filters: dict[str, str | None],
+    year_from: int | None,
+    year_to: int | None,
+) -> tuple[str, list]:
     clauses, params = [], []
-    if q := args.get("q", "").strip():
+    if q and (q := q.strip()):
         clauses.append(
             "(title ILIKE ? OR artist_name ILIKE ? OR tags ILIKE ? OR description ILIKE ?)"
         )
         params += [f"%{q}%"] * 4
-    for column in ("artist_name", "style", "genre"):
-        if value := args.get(column, "").strip():
+    for column, value in filters.items():
+        if value and (value := value.strip()):
             clauses.append(f"{column} = ?")
             params.append(value)
-    if year_from := args.get("year_from", type=int):
+    if year_from is not None:
         clauses.append("year >= ?")
         params.append(year_from)
-    if year_to := args.get("year_to", type=int):
+    if year_to is not None:
         clauses.append("year <= ?")
         params.append(year_to)
     return ("WHERE " + " AND ".join(clauses)) if clauses else "", params
 
 
-@app.get("/")
-def index():
-    where, params = build_where(request.args)
-    sort = request.args.get("sort", "id")
-    if sort not in SORTS:
-        sort = "id"
-    seed = request.args.get("seed", type=int) or 0
-    page = max(request.args.get("page", 1, type=int), 1)
+ArtId = Annotated[int, PathParam(ge=0)]
 
+
+@app.get("/artworks", response_model=ArtworkList)
+def list_artworks(
+    q: str | None = None,
+    artist_name: str | None = None,
+    style: str | None = None,
+    genre: str | None = None,
+    year_from: int | None = None,
+    year_to: int | None = None,
+    sort: Sort = "id",
+    seed: int = 0,
+    limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> ArtworkList:
+    where, params = build_where(
+        q, {"artist_name": artist_name, "style": style, "genre": genre}, year_from, year_to
+    )
     total = db().execute(f"SELECT count(*) FROM artworks {where}", params).fetchone()[0]
     order_params = [seed] if sort == "random" else []
     rows = db().execute(
-        f"SELECT id, title, artist_name, year_as_string, width, height FROM artworks {where} "
-        f"ORDER BY {SORTS[sort]} LIMIT ? OFFSET ?",
-        params + order_params + [PER_PAGE, (page - 1) * PER_PAGE],
+        "SELECT id, title, artist_name, year_as_string, width, height "
+        f"FROM artworks {where} ORDER BY {SORTS[sort]} LIMIT ? OFFSET ?",
+        params + order_params + [limit, offset],
     ).fetchall()
-    items = [
-        dict(zip(("id", "title", "artist_name", "year", "width", "height"), r)) for r in rows
-    ]
-    last_page = max((total + PER_PAGE - 1) // PER_PAGE, 1)
-    return render_template(
-        "index.html",
-        items=items,
-        total=total,
-        page=page,
-        last_page=last_page,
-        sort=sort,
-        seed=seed,
-        args=request.args,
-        styles=facet("style"),
-        genres=facet("genre"),
-        artists=facet("artist_name"),
-    )
+    items = [ArtworkSummary(**dict(zip(ArtworkSummary.model_fields, r))) for r in rows]
+    return ArtworkList(total=total, limit=limit, offset=offset, items=items)
 
 
-@app.get("/art/<int:art_id>")
-def detail(art_id: int):
-    cur = db().execute(f"SELECT {', '.join(DETAIL_FIELDS)}, artwork_url, source_image_url "
-                       "FROM artworks WHERE id = ?", [art_id])
-    row = cur.fetchone()
+@app.get("/artworks/{art_id}", response_model=ArtworkDetail)
+def get_artwork(art_id: ArtId) -> ArtworkDetail:
+    row = db().execute(
+        f"SELECT {', '.join(DETAIL_FIELDS)} FROM artworks WHERE id = ?", [art_id]
+    ).fetchone()
     if row is None:
-        abort(404)
-    art = dict(zip([d[0] for d in cur.description], row))
-    return render_template(
-        "detail.html",
-        art_id=art_id,
-        art=art,
-        fields=DETAIL_FIELDS,
-        back=request.args.get("back", "/"),
-    )
+        raise HTTPException(404, "artwork not found")
+    return ArtworkDetail(**dict(zip(DETAIL_FIELDS, row)))
 
 
 @cache
@@ -135,10 +159,10 @@ def row_group_starts(file: str) -> tuple[pq.ParquetFile, list[int]]:
 
 
 @lru_cache(maxsize=ROW_GROUP_CACHE)
-def load_row_group(file: str, group: int) -> list[bytes]:
+def load_row_group(file: str, group: int) -> list[bytes | None]:
     pf, _ = row_group_starts(file)
     table = pf.read_row_group(group, columns=["image"])
-    return [v["bytes"] for v in table.column("image").to_pylist()]
+    return [v["bytes"] if v else None for v in table.column("image").to_pylist()]
 
 
 def sniff_mimetype(data: bytes) -> str:
@@ -162,11 +186,15 @@ def group_lock(file: str, group: int) -> threading.Lock:
         return _group_locks.setdefault((file, group), threading.Lock())
 
 
-@app.get("/image/<int:art_id>")
-def image(art_id: int):
+@app.get(
+    "/artworks/{art_id}/image",
+    response_class=Response,
+    responses={200: {"content": {"image/*": {}}}, 404: {}},
+)
+def get_artwork_image(art_id: ArtId) -> Response:
     found = db().execute("SELECT file, row FROM artworks WHERE id = ?", [art_id]).fetchone()
     if found is None:
-        abort(404)
+        raise HTTPException(404, "artwork not found")
     file, row = found
     _, starts = row_group_starts(file)
     group = bisect.bisect_right(starts, row) - 1
@@ -175,9 +203,9 @@ def image(art_id: int):
         images = load_row_group(file, group)
     data = images[row - starts[group]]
     if data is None:
-        abort(404)
+        raise HTTPException(404, "image not found")
     return Response(
         data,
-        mimetype=sniff_mimetype(data),
+        media_type=sniff_mimetype(data),
         headers={"Cache-Control": "public, max-age=31536000, immutable"},
     )

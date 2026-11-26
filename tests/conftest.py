@@ -1,0 +1,70 @@
+"""小さな parquet と索引を一時ディレクトリに作り、それを使う TestClient を用意する。"""
+
+import os
+import tempfile
+from pathlib import Path
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+
+JPEG = b"\xff\xd8\xff\xe0" + b"jpeg-body"
+PNG = b"\x89PNG\r\n\x1a\n" + b"png-body"
+
+STR_COLUMNS = [
+    "content_id", "title", "artist_name", "completion_year", "year_as_string",
+    "style", "genre", "period", "material", "technique", "location", "series",
+    "size_x", "size_y", "diameter", "tags", "description", "artist_slug",
+    "artwork_slug", "artwork_url", "source_image_url",
+]
+
+ARTWORKS = [
+    # (title, artist, year, style, genre, tags, image)
+    ("Starry Night", "Vincent van Gogh", "1889", "Post-Impressionism", "landscape", "night,stars", JPEG),
+    ("Sunflowers", "Vincent van Gogh", "1888", "Post-Impressionism", "still life", "flowers", PNG),
+    ("Water Lilies", "Claude Monet", "1906", "Impressionism", "landscape", "water", JPEG),
+    ("Untitled", "Unknown", None, None, None, None, None),
+]
+
+
+def _write_parquet(path: Path) -> None:
+    rows = []
+    for i, (title, artist, year, style, genre, tags, image) in enumerate(ARTWORKS):
+        row = {c: None for c in STR_COLUMNS}
+        row.update(
+            content_id=str(1000 + i), title=title, artist_name=artist,
+            completion_year=year, year_as_string=year, style=style, genre=genre,
+            tags=tags, artwork_url=f"https://example.com/{i}",
+        )
+        row["width"], row["height"] = 100 + i, 200 + i
+        row["image"] = {"bytes": image, "path": None} if image else None
+        rows.append(row)
+    schema = pa.schema(
+        [(c, pa.string()) for c in STR_COLUMNS]
+        + [("width", pa.int32()), ("height", pa.int32()),
+           ("image", pa.struct([("bytes", pa.binary()), ("path", pa.string())]))]
+    )
+    # 行グループ境界をまたぐ参照も試すため 2 行ずつに分ける
+    pq.write_table(pa.Table.from_pylist(rows, schema=schema), path, row_group_size=2)
+
+
+_tmp = tempfile.TemporaryDirectory()
+_data_dir = Path(_tmp.name) / "data"
+_data_dir.mkdir()
+_write_parquet(_data_dir / "train-00000-of-00001.parquet")
+os.environ["WIKIART_DATA_DIR"] = str(_data_dir)
+os.environ["WIKIART_INDEX"] = str(Path(_tmp.name) / "index.duckdb")
+
+
+@pytest.fixture(scope="session")
+def client():
+    from fastapi.testclient import TestClient
+
+    from wikiart.build_index import build
+    from wikiart.config import DATA_DIR, INDEX_PATH
+
+    build(DATA_DIR, INDEX_PATH)
+    from wikiart.app import app
+
+    with TestClient(app) as c:
+        yield c
