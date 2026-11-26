@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}{{ art.title or '(無題)' }} - WikiArt Viewer{% endblock %}
+{% block head %}
+<style>
+  .nav { display: flex; gap: 16px; margin-bottom: 12px; }
+  .wrap { display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); gap: 20px; align-items: start; }
+  @media (max-width: 800px) { .wrap { grid-template-columns: 1fr; } }
+  .wrap img { max-width: 100%; max-height: 85vh; display: block; margin: 0 auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { text-align: left; vertical-align: top; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: normal; white-space: nowrap; }
+  td { word-break: break-word; white-space: pre-wrap; }
+</style>
+{% endblock %}
+{% block body %}
+<div class="nav">
+  <a href="{{ back }}">← 一覧へ戻る</a>
+  {% if art_id > 0 %}<a href="{{ url_for('detail', art_id=art_id - 1, back=back) }}">‹ 前 (id {{ art_id - 1 }})</a>{% endif %}
+  <a href="{{ url_for('detail', art_id=art_id + 1, back=back) }}">次 (id {{ art_id + 1 }}) ›</a>
+</div>
+<h2>{{ art.title or '(無題)' }}</h2>
+<div class="wrap">
+  <a href="{{ url_for('image', art_id=art_id) }}" target="_blank"><img src="{{ url_for('image', art_id=art_id) }}" alt=""></a>
+  <table>
+    <tr><th>id</th><td>{{ art_id }}</td></tr>
+    {% for f in fields %}
+      {% if art[f] is not none and art[f] != '' %}<tr><th>{{ f }}</th><td>{{ art[f] }}</td></tr>{% endif %}
+    {% endfor %}
+    {% if art.artwork_url %}<tr><th>artwork_url</th><td><a href="{{ art.artwork_url }}" target="_blank" rel="noreferrer">{{ art.artwork_url }}</a></td></tr>{% endif %}
+    {% if art.source_image_url %}<tr><th>source_image_url</th><td><a href="{{ art.source_image_url }}" target="_blank" rel="noreferrer">{{ art.source_image_url }}</a></td></tr>{% endif %}
+  </table>
+</div>
+{% endblock %}

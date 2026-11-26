@@ -1,0 +1,23 @@
+[project]
+name = "wikiart"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "thr3a", email = "thr3a@example.com" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "duckdb>=2.0.1",
+    "flask>=3.1.3",
+    "huggingface-hub>=2.4.0",
+    "pyarrow>=26.0.1",
+]
+
+[project.scripts]
+wikiart = "wikiart:main"
+wikiart-index = "wikiart.build_index:main"
+
+[build-system]
+requires = ["uv_build>=0.13.9,<0.14.0"]
+build-backend = "uv_build"
