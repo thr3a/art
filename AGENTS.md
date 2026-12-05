@@ -1,8 +1,8 @@
 ## 構成
 
-WikiArt データセット（`data/` 以下の parquet 422 ファイル、画像バイナリ込み）を閲覧するための個人用ツール。
+WikiArt データセット（`backend/data/` 以下の parquet 422 ファイル、画像バイナリ込み）を閲覧するための個人用ツール。
 
-- ルート: Python (uv, Python 3.14) の FastAPI による JSON API (`src/wikiart/`)
+- `backend/`: Python (uv, Python 3.14) の FastAPI による JSON API (`backend/src/wikiart/`)。uv コマンドは `backend/` で実行する。`data/` と索引 `wikiart-index.duckdb` も `backend/` 直下に置く（`config.py` のデフォルトはカレントディレクトリ相対）
 - `frontend/`: React 19 + Mantine 9 + Vite の閲覧 UI。**独自の `frontend/CLAUDE.md` にコーディング規約があるので、フロントを触るときは必ずそちらに従う**
 
 ## アーキテクチャ
@@ -23,4 +23,4 @@ parquet を直接クエリすると画像列のせいで重いため、2 段構�
 
 ## テスト
 
-`tests/conftest.py` はモジュール読み込み時に一時ディレクトリへ小さな parquet（行グループ 2 行ずつ）を書き、`WIKIART_DATA_DIR` / `WIKIART_INDEX` を設定してから索引をビルドし `TestClient` を返す。`wikiart.app` はインポート時に索引へ接続するため、この環境変数設定より前に `wikiart.app` / `wikiart.config` をインポートしないこと。
+`backend/tests/conftest.py` はモジュール読み込み時に一時ディレクトリへ小さな parquet（行グループ 2 行ずつ）を書き、`WIKIART_DATA_DIR` / `WIKIART_INDEX` を設定してから索引をビルドし `TestClient` を返す。`wikiart.app` はインポート時に索引へ接続するため、この環境変数設定より前に `wikiart.app` / `wikiart.config` をインポートしないこと。

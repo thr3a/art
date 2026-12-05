@@ -2,7 +2,6 @@
 name = "wikiart"
 version = "0.1.0"
 description = "Add your description here"
-readme = "README.md"
 authors = [
     { name = "thr3a", email = "thr3a@example.com" }
 ]
