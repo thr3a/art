@@ -171,6 +171,12 @@ def load_facets() -> Facets:
     return Facets(style=values("style"), genre=values("genre"), artist_name=values("artist_name"))
 
 
+@app.get("/up")
+def up() -> dict[str, str]:
+    # kamal-proxy のヘルスチェック用。DB には触らない
+    return {"status": "ok"}
+
+
 @app.get("/facets", response_model=Facets)
 def get_facets() -> Facets:
     return load_facets()

@@ -1,0 +1,36 @@
+service: wikiart-api
+
+image: thr3a/wikiart-api
+
+servers:
+  web:
+    - ubuntu02.local
+
+# SSL は前段 (Cloudflare) で終端する
+proxy:
+  ssl: false
+  host: art-api.turai.work
+  app_port: 41000
+  healthcheck:
+    path: /up
+    interval: 20
+    timeout: 3
+
+registry:
+  server: dockerhub.local.turai.work:9490
+  username: thr3a
+  password:
+    - KAMAL_REGISTRY_PASSWORD
+
+builder:
+  arch: amd64
+  context: backend
+  dockerfile: backend/Dockerfile
+
+# parquet (122GB) と索引はホストの backend/ を読み取り専用でマウントする。
+# 索引はビルド時に一時ファイルから置き換わるので、ファイル単体ではなくディレクトリごとマウントする
+volumes:
+  - "/mnt/data/wikiart/backend:/wikiart:ro"
+
+ssh:
+  user: thr3a

@@ -106,3 +106,9 @@ def test_facets(client):
 def test_cors(client):
     res = client.get("/facets", headers={"Origin": "http://localhost:5173"})
     assert res.headers["access-control-allow-origin"] == "*"
+
+
+def test_up(client):
+    res = client.get("/up")
+    assert res.status_code == 200
+    assert res.json() == {"status": "ok"}

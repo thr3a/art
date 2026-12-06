@@ -35,6 +35,8 @@ jobs:
 
       - name: Build app
         run: npm run build
+        env:
+          VITE_API_BASE: https://art-api.turai.work
 
       - name: Deploy to GitHub Pages
         uses: peaceiris/actions-gh-pages@v4

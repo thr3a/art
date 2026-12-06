@@ -1,3 +1,4 @@
 *.parquet
 *.duckdb
 __pycache__
+.env
