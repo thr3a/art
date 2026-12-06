@@ -27,8 +27,6 @@ builder:
   context: backend
   dockerfile: backend/Dockerfile
 
-# parquet (122GB) と索引はホストの backend/ を読み取り専用でマウントする。
-# 索引はビルド時に一時ファイルから置き換わるので、ファイル単体ではなくディレクトリごとマウントする
 volumes:
   - "/mnt/data/wikiart/backend:/wikiart:ro"
 
