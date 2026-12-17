@@ -1,5 +1,6 @@
-"""小さな parquet と索引を一時ディレクトリに作り、それを使う TestClient を用意する。"""
+"""小さな parquet と索引・サムネイルを一時ディレクトリに作り、それを使う TestClient を用意する。"""
 
+import io
 import os
 import tempfile
 from pathlib import Path
@@ -7,9 +8,20 @@ from pathlib import Path
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from PIL import Image
 
-JPEG = b"\xff\xd8\xff\xe0" + b"jpeg-body"
-PNG = b"\x89PNG\r\n\x1a\n" + b"png-body"
+
+
+def _encode(fmt: str, size: tuple[int, int], mode: str) -> bytes:
+    out = io.BytesIO()
+    Image.new(mode, size, "red").save(out, fmt)
+    return out.getvalue()
+
+
+# サムネイル生成で縮小・透過の扱いを確かめられるよう、本物の画像にする
+JPEG = _encode("JPEG", (800, 600), "RGB")
+PNG = _encode("PNG", (300, 500), "RGBA")
+BROKEN = b"\xff\xd8\xff\xe0" + b"not-a-jpeg"
 
 STR_COLUMNS = [
     "content_id", "title", "artist_name", "completion_year", "year_as_string",
@@ -54,6 +66,7 @@ _data_dir.mkdir()
 _write_parquet(_data_dir / "train-00000-of-00001.parquet")
 os.environ["WIKIART_DATA_DIR"] = str(_data_dir)
 os.environ["WIKIART_INDEX"] = str(Path(_tmp.name) / "index.duckdb")
+os.environ["WIKIART_THUMBS"] = str(Path(_tmp.name) / "thumbs.sqlite")
 
 
 @pytest.fixture(scope="session")
@@ -61,9 +74,11 @@ def client():
     from fastapi.testclient import TestClient
 
     from wikiart.build_index import build
-    from wikiart.config import DATA_DIR, INDEX_PATH
+    from wikiart.build_thumbs import build as build_thumbs
+    from wikiart.config import DATA_DIR, INDEX_PATH, THUMB_SIZE, THUMBS_PATH
 
     build(DATA_DIR, INDEX_PATH)
+    build_thumbs(DATA_DIR, THUMBS_PATH, THUMB_SIZE, workers=1)
     from wikiart.app import app
 
     with TestClient(app) as c:

@@ -70,6 +70,12 @@ export const artistLabel = (name: string | null): string => {
 
 export const imageUrl = (id: number): string => `${API_BASE}/artworks/${id}/image`;
 
+// 一覧用の縮小画像 (長辺 400px の WebP)。未生成の作品は 404 になる
+export const thumbUrl = (id: number): string => `${API_BASE}/artworks/${id}/thumb`;
+
+// サムネイルが無いときに代わりに表示する透明な画像 (背景色だけが見える)
+export const THUMB_PLACEHOLDER = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='1' height='1'/>";
+
 const getJson = async <T>(path: string, signal?: AbortSignal): Promise<T> => {
   const res = await fetch(`${API_BASE}${path}`, { signal });
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);

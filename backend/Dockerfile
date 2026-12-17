@@ -24,6 +24,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # parquet (data/) と索引はイメージに含めず、ホストのディレクトリをマウントする (config/deploy.yml)
 ENV WIKIART_DATA_DIR=/wikiart/data
 ENV WIKIART_INDEX=/wikiart/wikiart-index.duckdb
+ENV WIKIART_THUMBS=/wikiart/wikiart-thumbs.sqlite
 
 EXPOSE 41000
 

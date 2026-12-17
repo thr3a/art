@@ -2,3 +2,5 @@
 *.duckdb
 __pycache__
 .env
+*.sqlite
+*.sqlite-journal

@@ -29,10 +29,11 @@ import {
   type FacetValue,
   fetchArtworks,
   fetchFacets,
-  imageUrl,
   isSort,
   PAGE_SIZE,
-  type Sort
+  type Sort,
+  THUMB_PLACEHOLDER,
+  thumbUrl
 } from '../api';
 
 const SORT_OPTIONS: { value: Sort; label: string }[] = [
@@ -254,7 +255,14 @@ export default function Home() {
               >
                 <Card.Section>
                   <AspectRatio ratio={1}>
-                    <Image src={imageUrl(item.id)} alt={item.title ?? ''} fit='cover' loading='lazy' bg='gray.1' />
+                    <Image
+                      src={thumbUrl(item.id)}
+                      fallbackSrc={THUMB_PLACEHOLDER}
+                      alt={item.title ?? ''}
+                      fit='cover'
+                      loading='lazy'
+                      bg='gray.1'
+                    />
                   </AspectRatio>
                 </Card.Section>
                 <Box pt='xs'>

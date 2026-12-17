@@ -112,3 +112,44 @@ def test_up(client):
     res = client.get("/up")
     assert res.status_code == 200
     assert res.json() == {"status": "ok"}
+
+
+def test_thumb(client):
+    import io
+
+    from PIL import Image
+
+    res = client.get("/artworks/0/thumb")
+    assert res.status_code == 200
+    assert res.headers["content-type"] == "image/webp"
+    with Image.open(io.BytesIO(res.content)) as img:
+        assert img.format == "WEBP"
+        assert img.size == (400, 300)
+    with Image.open(io.BytesIO(client.get("/artworks/1/thumb").content)) as img:
+        assert img.size == (240, 400)
+
+
+def test_thumb_not_found(client):
+    # 画像の無い作品と存在しない作品
+    for path in ("/artworks/3/thumb", "/artworks/999/thumb"):
+        res = client.get(path)
+        assert res.status_code == 404
+        assert res.headers["cache-control"] == "no-store"
+
+
+def test_build_thumbs_incremental(client, capsys):
+    from wikiart.build_thumbs import build
+    from wikiart.config import DATA_DIR, THUMB_SIZE, THUMBS_PATH
+
+    build(DATA_DIR, THUMBS_PATH, THUMB_SIZE, workers=1)
+    assert "4 done or skipped, 0 to make" in capsys.readouterr().out
+
+
+def test_make_thumb_broken():
+    import pytest
+
+    from tests.conftest import BROKEN
+    from wikiart.build_thumbs import make_thumb
+
+    with pytest.raises(Exception):
+        make_thumb(BROKEN, 400)

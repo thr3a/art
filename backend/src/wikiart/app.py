@@ -1,4 +1,5 @@
 import bisect
+import sqlite3
 import threading
 from functools import cache, lru_cache
 from pathlib import Path
@@ -10,7 +11,14 @@ from fastapi import FastAPI, HTTPException, Path as PathParam, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from wikiart.config import DATA_DIR, DEFAULT_LIMIT, INDEX_PATH, MAX_LIMIT, ROW_GROUP_CACHE
+from wikiart.config import (
+    DATA_DIR,
+    DEFAULT_LIMIT,
+    INDEX_PATH,
+    MAX_LIMIT,
+    ROW_GROUP_CACHE,
+    THUMBS_PATH,
+)
 
 app = FastAPI(title="WikiArt API")
 # 個人用の閲覧フロントから別ポートで叩くため全オリジンを許可する
@@ -253,3 +261,38 @@ def get_artwork_image(art_id: ArtId) -> Response:
         media_type=sniff_mimetype(data),
         headers={"Cache-Control": "public, max-age=31536000, immutable"},
     )
+
+
+def thumbs_db() -> sqlite3.Connection | None:
+    # サムネイルは任意。ファイルがまだ無ければ None を返し、できた後のリクエストで開く
+    if not hasattr(_local, "thumbs"):
+        if not THUMBS_PATH.exists():
+            return None
+        _local.thumbs = sqlite3.connect(
+            THUMBS_PATH.resolve().as_uri() + "?mode=ro", uri=True, timeout=10
+        )
+    return _local.thumbs
+
+
+@app.get(
+    "/artworks/{art_id}/thumb",
+    response_class=Response,
+    responses={200: {"content": {"image/webp": {}}}, 404: {}},
+)
+def get_artwork_thumb(art_id: ArtId) -> Response:
+    found = db().execute("SELECT content_id FROM artworks WHERE id = ?", [art_id]).fetchone()
+    con = thumbs_db()
+    row = None
+    if found is not None and con is not None:
+        try:
+            row = con.execute(
+                "SELECT data FROM thumbs WHERE content_id = ?", [found[0]]
+            ).fetchone()
+        except sqlite3.OperationalError:
+            # 生成直後でテーブルがまだ無い場合など
+            row = None
+    if row is None:
+        # 後から生成されたときに表示されるよう 404 はキャッシュさせない
+        return Response(status_code=404, headers={"Cache-Control": "no-store"})
+    # id は索引の作り直しで別の作品を指しうるので immutable にはしない
+    return Response(row[0], media_type="image/webp", headers={"Cache-Control": "public, max-age=86400"})
