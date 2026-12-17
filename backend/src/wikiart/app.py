@@ -52,6 +52,9 @@ SORTS: dict[str, str] = {
     "random": "hash(id + ?), id",
 }
 
+# genre はカンマ区切りで複数入る (例: "landscape, sketch and study")
+SKETCH_GENRE = "sketch and study"
+
 
 class ArtworkSummary(BaseModel):
     id: int
@@ -123,6 +126,7 @@ def build_where(
     filters: dict[str, str | None],
     year_from: int | None,
     year_to: int | None,
+    exclude_sketch: bool = False,
 ) -> tuple[str, list]:
     clauses, params = [], []
     if q and (q := q.strip()):
@@ -140,6 +144,9 @@ def build_where(
     if year_to is not None:
         clauses.append("year <= ?")
         params.append(year_to)
+    if exclude_sketch:
+        clauses.append("(genre IS NULL OR genre NOT LIKE ?)")
+        params.append(f"%{SKETCH_GENRE}%")
     return ("WHERE " + " AND ".join(clauses)) if clauses else "", params
 
 
@@ -154,13 +161,18 @@ def list_artworks(
     genre: str | None = None,
     year_from: int | None = None,
     year_to: int | None = None,
+    exclude_sketch: bool = False,
     sort: Sort = "id",
     seed: int = 0,
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> ArtworkList:
     where, params = build_where(
-        q, {"artist_name": artist_name, "style": style, "genre": genre}, year_from, year_to
+        q,
+        {"artist_name": artist_name, "style": style, "genre": genre},
+        year_from,
+        year_to,
+        exclude_sketch,
     )
     total = db().execute(f"SELECT count(*) FROM artworks {where}", params).fetchone()[0]
     order_params = [seed] if sort == "random" else []

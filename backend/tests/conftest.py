@@ -35,7 +35,7 @@ ARTWORKS = [
     ("Starry Night", "Vincent van Gogh", "1889", "Post-Impressionism", "landscape", "night,stars", JPEG),
     ("Sunflowers", "Vincent van Gogh", "1888", "Post-Impressionism", "still life", "flowers", PNG),
     ("Water Lilies", "Claude Monet", "1906", "Impressionism", "landscape", "water", JPEG),
-    ("Untitled", "Unknown", None, None, None, None, None),
+    ("Untitled", "Unknown", None, None, "portrait, sketch and study", None, None),
 ]
 
 

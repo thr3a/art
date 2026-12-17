@@ -3,6 +3,8 @@ import {
   Alert,
   Button,
   Center,
+  Checkbox,
+  Chip,
   Container,
   Group,
   Loader,
@@ -40,6 +42,17 @@ const SORT_OPTIONS: { value: Sort; label: string }[] = [
 
 const FILTER_KEYS = ['q', 'artist_name', 'style', 'genre', 'year_from', 'year_to'] as const;
 
+// 年代の一発指定。押すと制作年 (から/まで) をこの範囲にする
+const ERAS: { label: string; from: number | null; to: number }[] = [
+  { label: '1500年より前', from: null, to: 1499 },
+  ...[1500, 1600, 1700, 1800, 1900, 2000].map((y) => ({ label: `${y}年代`, from: y, to: y + 99 }))
+];
+
+const SKETCH_GENRE = 'sketch and study';
+
+// 習作 (sketch and study) は既定で除外する。URL に sketch=1 があるときだけ含める
+const includesSketch = (params: URLSearchParams) => params.get('sketch') === '1';
+
 const randomSeed = () => Math.floor(Math.random() * 1_000_000);
 
 const toOptions = (values: FacetValue[] | undefined) =>
@@ -61,6 +74,8 @@ const toApiParams = (params: URLSearchParams) => {
   if (isSort(sort)) api.set('sort', sort);
   const seed = params.get('seed');
   if (seed) api.set('seed', seed);
+  // ジャンルで習作そのものを選んでいるときは除外しない
+  if (!includesSketch(params) && !params.get('genre')?.includes(SKETCH_GENRE)) api.set('exclude_sketch', 'true');
   api.set('limit', String(PAGE_SIZE));
   api.set('offset', String((pageOf(params) - 1) * PAGE_SIZE));
   return api;
@@ -79,6 +94,9 @@ const Filters = ({ params, facets, onChange }: FiltersProps) => {
   const [yearTo, setYearTo] = useState<string | number>(params.get('year_to') ?? '');
   const sortParam = params.get('sort');
   const sort: Sort = isSort(sortParam) ? sortParam : 'id';
+  const isEra = (era: (typeof ERAS)[number]) =>
+    params.get('year_from') === (era.from === null ? null : String(era.from)) &&
+    params.get('year_to') === String(era.to);
 
   const textUpdates = () => ({
     q: q.trim() || null,
@@ -154,6 +172,33 @@ const Filters = ({ params, facets, onChange }: FiltersProps) => {
             リセット
           </Button>
         </Group>
+        <Group gap='xs'>
+          {ERAS.map((era) => {
+            const active = isEra(era);
+            return (
+              <Chip
+                key={era.label}
+                size='xs'
+                checked={active}
+                // 選択中の年代をもう一度押すと解除する
+                onChange={() =>
+                  onChange({
+                    ...textUpdates(),
+                    year_from: active || era.from === null ? null : String(era.from),
+                    year_to: active ? null : String(era.to)
+                  })
+                }
+              >
+                {era.label}
+              </Chip>
+            );
+          })}
+        </Group>
+        <Checkbox
+          label='習作 (sketch and study) を除外'
+          checked={!includesSketch(params)}
+          onChange={(e) => onChange({ ...textUpdates(), sketch: e.currentTarget.checked ? null : '1' })}
+        />
       </Stack>
     </form>
   );

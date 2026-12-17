@@ -42,6 +42,15 @@ def test_list_filters(client):
     assert titles(res) == ["Starry Night", "Water Lilies"]
 
 
+def test_list_exclude_sketch(client):
+    assert client.get("/artworks").json()["total"] == 4
+    res = client.get("/artworks", params={"exclude_sketch": True})
+    # genre に "sketch and study" を含む作品 (複数ジャンルの一つでも) を外す
+    assert titles(res) == ["Starry Night", "Sunflowers", "Water Lilies"]
+    res = client.get("/artworks", params={"exclude_sketch": True, "genre": "landscape"})
+    assert res.json()["total"] == 2
+
+
 def test_list_sort(client):
     assert titles(client.get("/artworks", params={"sort": "year"})) == [
         "Sunflowers", "Starry Night", "Water Lilies", "Untitled",
@@ -98,6 +107,7 @@ def test_facets(client):
     ]
     assert body["genre"] == [
         {"value": "landscape", "count": 2},
+        {"value": "portrait, sketch and study", "count": 1},
         {"value": "still life", "count": 1},
     ]
     assert body["artist_name"][0] == {"value": "Vincent van Gogh", "count": 2}
