@@ -67,6 +67,8 @@ _write_parquet(_data_dir / "train-00000-of-00001.parquet")
 os.environ["WIKIART_DATA_DIR"] = str(_data_dir)
 os.environ["WIKIART_INDEX"] = str(Path(_tmp.name) / "index.duckdb")
 os.environ["WIKIART_THUMBS"] = str(Path(_tmp.name) / "thumbs.sqlite")
+# 親ディレクトリが無くても作られることも確かめる
+os.environ["WIKIART_APP_DB"] = str(Path(_tmp.name) / "userdata" / "app.sqlite")
 
 
 @pytest.fixture(scope="session")

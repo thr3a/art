@@ -5,6 +5,7 @@ import {
   Center,
   Container,
   Grid,
+  Group,
   Image,
   Loader,
   Stack,
@@ -16,8 +17,11 @@ import { IconArrowLeft } from '@tabler/icons-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { type ArtworkDetail, artistLabel, fetchArtwork, imageUrl } from '../api';
+import { BookmarkIcon } from '../components/BookmarkIcon';
+import { SaveToListModal } from '../components/SaveToListModal';
 
-type Field = keyof ArtworkDetail;
+// 表に出す項目 (bookmarked は保存ボタンで示す)
+type Field = Exclude<keyof ArtworkDetail, 'bookmarked'>;
 
 const FIELD_LABELS: [Field, string][] = [
   ['artist_name', '作者'],
@@ -69,16 +73,17 @@ const renderValue = (field: Field, value: string | number): ReactNode => {
   return <Text style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{text}</Text>;
 };
 
-const isSearchState = (v: unknown): v is { search: string } =>
-  typeof v === 'object' && v !== null && 'search' in v && typeof v.search === 'string';
+const isFromState = (v: unknown): v is { from: string } =>
+  typeof v === 'object' && v !== null && 'from' in v && typeof v.from === 'string';
 
 export default function Artwork() {
   const { id = '' } = useParams();
   const location = useLocation();
   const [art, setArt] = useState<ArtworkDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // 一覧から来たときは元の検索条件とページに戻す
-  const backTo = isSearchState(location.state) && location.state.search ? `/?${location.state.search}` : '/';
+  const [saving, setSaving] = useState(false);
+  // 一覧やリストから来たときは元のページ (検索条件・ページ番号込み) に戻す
+  const backTo = isFromState(location.state) && location.state.from ? location.state.from : '/';
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -109,7 +114,17 @@ export default function Artwork() {
         </Grid.Col>
         <Grid.Col span={{ base: 12, md: 5 }}>
           <Stack gap='xs'>
-            <Title order={3}>{art.title ?? '(無題)'}</Title>
+            <Group justify='space-between' wrap='nowrap' align='flex-start'>
+              <Title order={3}>{art.title ?? '(無題)'}</Title>
+              <Button
+                variant={art.bookmarked ? 'filled' : 'default'}
+                leftSection={<BookmarkIcon bookmarked={art.bookmarked} size={16} />}
+                onClick={() => setSaving(true)}
+                style={{ flexShrink: 0 }}
+              >
+                {art.bookmarked ? '保存済み' : '保存'}
+              </Button>
+            </Group>
             <Table withRowBorders verticalSpacing='xs'>
               <Table.Tbody>
                 {FIELD_LABELS.map(([field, label]) => {
@@ -137,11 +152,16 @@ export default function Artwork() {
       <Stack>
         <div>
           <Button component={Link} to={backTo} variant='subtle' leftSection={<IconArrowLeft size={16} />}>
-            一覧に戻る
+            戻る
           </Button>
         </div>
         {content()}
       </Stack>
+      <SaveToListModal
+        artId={saving && art ? art.id : null}
+        onClose={() => setSaving(false)}
+        onBookmarkedChange={(_, bookmarked) => setArt((prev) => (prev ? { ...prev, bookmarked } : prev))}
+      />
     </Container>
   );
 }

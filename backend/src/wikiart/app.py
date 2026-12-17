@@ -9,8 +9,9 @@ import duckdb
 import pyarrow.parquet as pq
 from fastapi import FastAPI, HTTPException, Path as PathParam, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, StringConstraints
 
+from wikiart.appdb import app_db
 from wikiart.config import (
     DATA_DIR,
     DEFAULT_LIMIT,
@@ -21,8 +22,14 @@ from wikiart.config import (
 )
 
 app = FastAPI(title="WikiArt API")
-# 個人用の閲覧フロントから別ポートで叩くため全オリジンを許可する
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET"])
+# 個人用の閲覧フロントから別ポートで叩くため全オリジンを許可する。
+# ブックマークの書き込みも認証なしで受け付ける (個人用のため)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
+    allow_headers=["Content-Type"],
+)
 
 _con = duckdb.connect(str(INDEX_PATH), read_only=True)
 _local = threading.local()
@@ -53,6 +60,12 @@ class ArtworkSummary(BaseModel):
     year: str | None
     width: int | None
     height: int | None
+    # どれかのリストに入っているか
+    bookmarked: bool = False
+
+
+SUMMARY_FIELDS = ["id", "title", "artist_name", "year", "width", "height"]
+SUMMARY_COLUMNS = "id, title, artist_name, year_as_string, width, height"
 
 
 class ArtworkList(BaseModel):
@@ -89,9 +102,20 @@ class ArtworkDetail(BaseModel):
     source_image_url: str | None
     file: str
     row: int
+    bookmarked: bool = False
 
 
-DETAIL_FIELDS = list(ArtworkDetail.model_fields)
+DETAIL_FIELDS = [f for f in ArtworkDetail.model_fields if f != "bookmarked"]
+
+
+def bookmarked_content_ids(content_ids: list[str]) -> set[str]:
+    if not content_ids:
+        return set()
+    marks = ", ".join("?" * len(content_ids))
+    rows = app_db().execute(
+        f"SELECT DISTINCT content_id FROM list_items WHERE content_id IN ({marks})", content_ids
+    ).fetchall()
+    return {r[0] for r in rows}
 
 
 def build_where(
@@ -141,11 +165,15 @@ def list_artworks(
     total = db().execute(f"SELECT count(*) FROM artworks {where}", params).fetchone()[0]
     order_params = [seed] if sort == "random" else []
     rows = db().execute(
-        "SELECT id, title, artist_name, year_as_string, width, height "
+        f"SELECT content_id, {SUMMARY_COLUMNS} "
         f"FROM artworks {where} ORDER BY {SORTS[sort]} LIMIT ? OFFSET ?",
         params + order_params + [limit, offset],
     ).fetchall()
-    items = [ArtworkSummary(**dict(zip(ArtworkSummary.model_fields, r))) for r in rows]
+    marked = bookmarked_content_ids([r[0] for r in rows])
+    items = [
+        ArtworkSummary(**dict(zip(SUMMARY_FIELDS, r[1:])), bookmarked=r[0] in marked)
+        for r in rows
+    ]
     return ArtworkList(total=total, limit=limit, offset=offset, items=items)
 
 
@@ -197,7 +225,10 @@ def get_artwork(art_id: ArtId) -> ArtworkDetail:
     ).fetchone()
     if row is None:
         raise HTTPException(404, "artwork not found")
-    return ArtworkDetail(**dict(zip(DETAIL_FIELDS, row)))
+    detail = ArtworkDetail(**dict(zip(DETAIL_FIELDS, row)))
+    if detail.content_id is not None:
+        detail.bookmarked = bool(bookmarked_content_ids([detail.content_id]))
+    return detail
 
 
 @cache
@@ -296,3 +327,215 @@ def get_artwork_thumb(art_id: ArtId) -> Response:
         return Response(status_code=404, headers={"Cache-Control": "no-store"})
     # id は索引の作り直しで別の作品を指しうるので immutable にはしない
     return Response(row[0], media_type="image/webp", headers={"Cache-Control": "public, max-age=86400"})
+
+
+# ---- ブックマーク (YouTube のプレイリストのようなリスト) ----
+
+ListName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+ListDescription = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
+ListId = Annotated[int, PathParam(ge=1)]
+
+
+class BookmarkList(BaseModel):
+    id: int
+    name: str
+    description: str
+    # 索引に今ある作品だけを数える
+    count: int
+    # 一番新しく追加した作品の id (一覧の表紙用)。空なら None
+    cover_id: int | None
+    created_at: str
+    updated_at: str
+
+
+class BookmarkListCreate(BaseModel):
+    name: ListName
+    description: ListDescription = ""
+
+
+class BookmarkListUpdate(BaseModel):
+    name: ListName | None = None
+    description: ListDescription | None = None
+
+
+class ArtworkListMembership(BaseModel):
+    id: int
+    name: str
+    contains: bool
+
+
+def resolve_ids(content_ids: list[str]) -> dict[str, int]:
+    """content_id から索引の今の id を引く。索引から消えた作品は含まれない。"""
+    if not content_ids:
+        return {}
+    rows = db().execute(
+        "SELECT content_id, id FROM artworks WHERE content_id IN (SELECT unnest(?::VARCHAR[]))",
+        [content_ids],
+    ).fetchall()
+    return dict(rows)
+
+
+def content_id_of(art_id: int) -> str:
+    found = db().execute("SELECT content_id FROM artworks WHERE id = ?", [art_id]).fetchone()
+    if found is None or found[0] is None:
+        raise HTTPException(404, "artwork not found")
+    return found[0]
+
+
+def list_items(list_id: int | None = None) -> list[tuple[int, str]]:
+    """(list_id, content_id) を追加の新しい順に返す。"""
+    where, params = ("WHERE list_id = ?", [list_id]) if list_id is not None else ("", [])
+    return app_db().execute(
+        f"SELECT list_id, content_id FROM list_items {where} ORDER BY added_at DESC, rowid DESC",
+        params,
+    ).fetchall()
+
+
+def load_lists(list_id: int | None = None) -> list[BookmarkList]:
+    where, params = ("WHERE id = ?", [list_id]) if list_id is not None else ("", [])
+    rows = app_db().execute(
+        f"SELECT id, name, description, created_at, updated_at FROM lists {where} "
+        "ORDER BY updated_at DESC, id DESC",
+        params,
+    ).fetchall()
+    items = list_items(list_id)
+    ids = resolve_ids(sorted({c for _, c in items}))
+    counts: dict[int, int] = {}
+    covers: dict[int, int] = {}
+    for lid, content_id in items:
+        if content_id not in ids:
+            continue
+        counts[lid] = counts.get(lid, 0) + 1
+        covers.setdefault(lid, ids[content_id])
+    return [
+        BookmarkList(
+            id=lid, name=name, description=desc, count=counts.get(lid, 0),
+            cover_id=covers.get(lid), created_at=created, updated_at=updated,
+        )
+        for lid, name, desc, created, updated in rows
+    ]
+
+
+def get_list_or_404(list_id: int) -> BookmarkList:
+    found = load_lists(list_id)
+    if not found:
+        raise HTTPException(404, "list not found")
+    return found[0]
+
+
+def touch_list(list_id: int) -> None:
+    app_db().execute(
+        "UPDATE lists SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?",
+        [list_id],
+    )
+
+
+@app.get("/lists", response_model=list[BookmarkList])
+def get_lists() -> list[BookmarkList]:
+    return load_lists()
+
+
+@app.post("/lists", response_model=BookmarkList, status_code=201)
+def create_list(body: BookmarkListCreate) -> BookmarkList:
+    con = app_db()
+    with con:
+        cur = con.execute(
+            "INSERT INTO lists (name, description) VALUES (?, ?)", [body.name, body.description]
+        )
+    return get_list_or_404(cur.lastrowid)
+
+
+@app.get("/lists/{list_id}", response_model=BookmarkList)
+def get_list(list_id: ListId) -> BookmarkList:
+    return get_list_or_404(list_id)
+
+
+@app.patch("/lists/{list_id}", response_model=BookmarkList)
+def update_list(list_id: ListId, body: BookmarkListUpdate) -> BookmarkList:
+    get_list_or_404(list_id)
+    con = app_db()
+    with con:
+        if body.name is not None:
+            con.execute("UPDATE lists SET name = ? WHERE id = ?", [body.name, list_id])
+        if body.description is not None:
+            con.execute("UPDATE lists SET description = ? WHERE id = ?", [body.description, list_id])
+        touch_list(list_id)
+    return get_list_or_404(list_id)
+
+
+@app.delete("/lists/{list_id}", status_code=204)
+def delete_list(list_id: ListId) -> Response:
+    con = app_db()
+    with con:
+        cur = con.execute("DELETE FROM lists WHERE id = ?", [list_id])
+    if cur.rowcount == 0:
+        raise HTTPException(404, "list not found")
+    return Response(status_code=204)
+
+
+@app.get("/lists/{list_id}/items", response_model=ArtworkList)
+def get_list_items(
+    list_id: ListId,
+    limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> ArtworkList:
+    get_list_or_404(list_id)
+    content_ids = [c for _, c in list_items(list_id)]
+    if not content_ids:
+        return ArtworkList(total=0, limit=limit, offset=offset, items=[])
+    rows = db().execute(
+        f"SELECT content_id, {SUMMARY_COLUMNS} FROM artworks "
+        "WHERE content_id IN (SELECT unnest(?::VARCHAR[]))",
+        [content_ids],
+    ).fetchall()
+    by_content_id = {r[0]: r[1:] for r in rows}
+    # 索引から消えた作品は件数にも数えない
+    present = [by_content_id[c] for c in content_ids if c in by_content_id]
+    items = [
+        ArtworkSummary(**dict(zip(SUMMARY_FIELDS, r)), bookmarked=True)
+        for r in present[offset : offset + limit]
+    ]
+    return ArtworkList(total=len(present), limit=limit, offset=offset, items=items)
+
+
+@app.put("/lists/{list_id}/items/{art_id}", status_code=204)
+def add_list_item(list_id: ListId, art_id: ArtId) -> Response:
+    get_list_or_404(list_id)
+    content_id = content_id_of(art_id)
+    con = app_db()
+    with con:
+        # 追加済みなら何もしない (追加日時も変えない)
+        cur = con.execute(
+            "INSERT OR IGNORE INTO list_items (list_id, content_id) VALUES (?, ?)",
+            [list_id, content_id],
+        )
+        if cur.rowcount:
+            touch_list(list_id)
+    return Response(status_code=204)
+
+
+@app.delete("/lists/{list_id}/items/{art_id}", status_code=204)
+def remove_list_item(list_id: ListId, art_id: ArtId) -> Response:
+    get_list_or_404(list_id)
+    content_id = content_id_of(art_id)
+    con = app_db()
+    with con:
+        cur = con.execute(
+            "DELETE FROM list_items WHERE list_id = ? AND content_id = ?", [list_id, content_id]
+        )
+        if cur.rowcount:
+            touch_list(list_id)
+    return Response(status_code=204)
+
+
+@app.get("/artworks/{art_id}/lists", response_model=list[ArtworkListMembership])
+def get_artwork_lists(art_id: ArtId) -> list[ArtworkListMembership]:
+    """保存先を選ぶ画面用に、全リストとその作品が入っているかを返す。"""
+    content_id = content_id_of(art_id)
+    rows = app_db().execute(
+        "SELECT l.id, l.name, i.content_id IS NOT NULL FROM lists l "
+        "LEFT JOIN list_items i ON i.list_id = l.id AND i.content_id = ? "
+        "ORDER BY l.updated_at DESC, l.id DESC",
+        [content_id],
+    ).fetchall()
+    return [ArtworkListMembership(id=i, name=n, contains=bool(c)) for i, n, c in rows]

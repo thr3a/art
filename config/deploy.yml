@@ -29,6 +29,8 @@ builder:
 
 volumes:
   - "/mnt/data/wikiart/backend:/wikiart:ro"
+  # ブックマークなど API が書き込む SQLite (WAL の -wal/-shm も作るのでディレクトリごと)
+  - "/mnt/data/wikiart/userdata:/userdata"
 
 ssh:
   user: thr3a

@@ -14,7 +14,7 @@ def test_list_default(client):
     assert body["offset"] == 0
     assert body["items"][0] == {
         "id": 0, "title": "Starry Night", "artist_name": "Vincent van Gogh",
-        "year": "1889", "width": 100, "height": 200,
+        "year": "1889", "width": 100, "height": 200, "bookmarked": False,
     }
 
 
@@ -106,6 +106,19 @@ def test_facets(client):
 def test_cors(client):
     res = client.get("/facets", headers={"Origin": "http://localhost:5173"})
     assert res.headers["access-control-allow-origin"] == "*"
+
+
+def test_cors_preflight_for_writes(client):
+    for method in ("POST", "PATCH", "PUT", "DELETE"):
+        res = client.options(
+            "/lists/1",
+            headers={
+                "Origin": "http://localhost:5173",
+                "Access-Control-Request-Method": method,
+                "Access-Control-Request-Headers": "content-type",
+            },
+        )
+        assert res.status_code == 200, method
 
 
 def test_up(client):

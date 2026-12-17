@@ -11,6 +11,8 @@ export type ArtworkSummary = {
   year: string | null;
   width: number | null;
   height: number | null;
+  // どれかのリストに入っているか
+  bookmarked: boolean;
 };
 
 export type ArtworkList = {
@@ -45,6 +47,25 @@ export type ArtworkDetail = {
   artwork_slug: string | null;
   artwork_url: string | null;
   source_image_url: string | null;
+  bookmarked: boolean;
+};
+
+export type BookmarkList = {
+  id: number;
+  name: string;
+  description: string;
+  // 索引に今ある作品の数
+  count: number;
+  // 一番新しく追加した作品の id。空なら null
+  cover_id: number | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ArtworkListMembership = {
+  id: number;
+  name: string;
+  contains: boolean;
 };
 
 export type FacetValue = { value: string; count: number };
@@ -89,3 +110,49 @@ export const fetchArtworks = (params: URLSearchParams, signal?: AbortSignal) =>
 export const fetchArtwork = (id: string, signal?: AbortSignal) => getJson<ArtworkDetail>(`/artworks/${id}`, signal);
 
 export const fetchFacets = (signal?: AbortSignal) => getJson<Facets>('/facets', signal);
+
+type Method = 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+
+const send = async (method: Method, path: string, body?: unknown): Promise<Response> => {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method,
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  return res;
+};
+
+const sendJson = async <T>(method: Method, path: string, body?: unknown): Promise<T> => {
+  const res = await send(method, path, body);
+  // getJson と同じく response_model で形が保証されている
+  return (await res.json()) as T;
+};
+
+export const fetchLists = (signal?: AbortSignal) => getJson<BookmarkList[]>('/lists', signal);
+
+export const fetchList = (id: string, signal?: AbortSignal) => getJson<BookmarkList>(`/lists/${id}`, signal);
+
+export const fetchListItems = (id: string, params: URLSearchParams, signal?: AbortSignal) =>
+  getJson<ArtworkList>(`/lists/${id}/items?${params.toString()}`, signal);
+
+export const createList = (name: string, description = '') =>
+  sendJson<BookmarkList>('POST', '/lists', { name, description });
+
+export const updateList = (id: number, changes: { name?: string; description?: string }) =>
+  sendJson<BookmarkList>('PATCH', `/lists/${id}`, changes);
+
+export const deleteList = async (id: number) => {
+  await send('DELETE', `/lists/${id}`);
+};
+
+export const addToList = async (listId: number, artId: number) => {
+  await send('PUT', `/lists/${listId}/items/${artId}`);
+};
+
+export const removeFromList = async (listId: number, artId: number) => {
+  await send('DELETE', `/lists/${listId}/items/${artId}`);
+};
+
+export const fetchArtworkLists = (artId: number, signal?: AbortSignal) =>
+  getJson<ArtworkListMembership[]>(`/artworks/${artId}/lists`, signal);

@@ -1,14 +1,10 @@
 import {
   ActionIcon,
   Alert,
-  AspectRatio,
-  Box,
   Button,
-  Card,
   Center,
   Container,
   Group,
-  Image,
   Loader,
   NumberInput,
   Pagination,
@@ -19,22 +15,21 @@ import {
   TextInput,
   Title
 } from '@mantine/core';
-import { IconArrowsShuffle, IconSearch } from '@tabler/icons-react';
+import { IconArrowsShuffle, IconBookmarks, IconSearch } from '@tabler/icons-react';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   type ArtworkList,
-  artistLabel,
   type Facets,
   type FacetValue,
   fetchArtworks,
   fetchFacets,
   isSort,
   PAGE_SIZE,
-  type Sort,
-  THUMB_PLACEHOLDER,
-  thumbUrl
+  type Sort
 } from '../api';
+import { ArtworkGrid } from '../components/ArtworkGrid';
+import { SaveToListModal } from '../components/SaveToListModal';
 
 const SORT_OPTIONS: { value: Sort; label: string }[] = [
   { value: 'id', label: 'ID 順' },
@@ -170,6 +165,7 @@ export default function Home() {
   const [list, setList] = useState<ArtworkList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [saveTarget, setSaveTarget] = useState<number | null>(null);
   const search = params.toString();
   const page = pageOf(params);
 
@@ -219,12 +215,22 @@ export default function Home() {
     window.scrollTo({ top: 0 });
   };
 
+  const setBookmarked = (artId: number, bookmarked: boolean) =>
+    setList((prev) =>
+      prev ? { ...prev, items: prev.items.map((i) => (i.id === artId ? { ...i, bookmarked } : i)) } : prev
+    );
+
   const totalPages = list ? Math.max(1, Math.ceil(list.total / PAGE_SIZE)) : 1;
 
   return (
     <Container size='xl' py='md'>
       <Stack>
-        <Title order={2}>WikiArt Viewer</Title>
+        <Group justify='space-between'>
+          <Title order={2}>WikiArt Viewer</Title>
+          <Button component={Link} to='/lists' variant='default' leftSection={<IconBookmarks size={16} />}>
+            リスト
+          </Button>
+        </Group>
         {/* URL が変わったら入力欄を URL の値で作り直す */}
         <Filters key={search} params={params} facets={facets} onChange={updateFilters} />
         {error && <Alert color='red'>{error}</Alert>}
@@ -243,40 +249,12 @@ export default function Home() {
           </Center>
         )}
         {list && (
-          <SimpleGrid cols={{ base: 2, xs: 3, sm: 4, md: 5, lg: 6 }} spacing='sm' opacity={loading ? 0.5 : 1}>
-            {list.items.map((item) => (
-              <Card
-                key={item.id}
-                component={Link}
-                to={`/artworks/${item.id}`}
-                state={{ search }}
-                padding='xs'
-                withBorder
-              >
-                <Card.Section>
-                  <AspectRatio ratio={1}>
-                    <Image
-                      src={thumbUrl(item.id)}
-                      fallbackSrc={THUMB_PLACEHOLDER}
-                      alt={item.title ?? ''}
-                      fit='cover'
-                      loading='lazy'
-                      bg='gray.1'
-                    />
-                  </AspectRatio>
-                </Card.Section>
-                <Box pt='xs'>
-                  <Text size='sm' lineClamp={1} title={item.title ?? ''}>
-                    {item.title ?? '(無題)'}
-                  </Text>
-                  <Text size='xs' c='dimmed' lineClamp={1}>
-                    {artistLabel(item.artist_name)}
-                    {item.year ? ` · ${item.year}` : ''}
-                  </Text>
-                </Box>
-              </Card>
-            ))}
-          </SimpleGrid>
+          <ArtworkGrid
+            items={list.items}
+            from={search ? `/?${search}` : '/'}
+            loading={loading}
+            onBookmarkClick={(item) => setSaveTarget(item.id)}
+          />
         )}
         {list && list.total > PAGE_SIZE && (
           <Center>
@@ -284,6 +262,7 @@ export default function Home() {
           </Center>
         )}
       </Stack>
+      <SaveToListModal artId={saveTarget} onClose={() => setSaveTarget(null)} onBookmarkedChange={setBookmarked} />
     </Container>
   );
 }

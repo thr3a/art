@@ -25,6 +25,8 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 ENV WIKIART_DATA_DIR=/wikiart/data
 ENV WIKIART_INDEX=/wikiart/wikiart-index.duckdb
 ENV WIKIART_THUMBS=/wikiart/wikiart-thumbs.sqlite
+# ブックマークなど書き込むデータは別の読み書き可能なマウント
+ENV WIKIART_APP_DB=/userdata/app.sqlite
 
 EXPOSE 41000
 
