@@ -16,7 +16,16 @@ export const ArtworkGrid = ({ items, from, loading = false, onBookmarkClick }: P
     {items.map((item) => (
       // 保存ボタンはカード (リンク) の外に重ねる。中に置くとクリックで詳細へ遷移してしまう
       <Box key={item.id} pos='relative'>
-        <Card component={Link} to={`/artworks/${item.id}`} state={{ from }} padding='xs' withBorder h='100%'>
+        <Card
+          component={Link}
+          to={`/artworks/${item.id}`}
+          state={{ from }}
+          target='_blank'
+          rel='noopener'
+          padding='xs'
+          withBorder
+          h='100%'
+        >
           <Card.Section>
             <AspectRatio ratio={1}>
               <Image
