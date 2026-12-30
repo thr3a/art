@@ -2,3 +2,22 @@
 node = "24"
 python = "3.14"
 ruby = "4"
+sqlite3def = "3.12.0"
+
+[tasks.migrate-check]
+description = "schema/*.sql と実際の DB の差分を表示する (DB は変更しない)"
+run = [
+  "sqlite3def --dry-run --file backend/schema/app.sql userdata/app.sqlite",
+  "sqlite3def --dry-run --file backend/schema/thumbs.sql backend/wikiart-thumbs.sqlite",
+  "sqlite3def --dry-run --file backend/schema/metadata.sql backend/wikiart-metadata.sqlite",
+]
+
+[tasks.migrate]
+description = "schema/*.sql を DB に適用する。app.sqlite は直前に 1 世代だけ控えを取る"
+run = [
+  "mkdir -p userdata",
+  "if [ -f userdata/app.sqlite ]; then sqlite3 userdata/app.sqlite \".backup 'userdata/app.sqlite.bak'\"; fi",
+  "sqlite3def --apply --file backend/schema/app.sql userdata/app.sqlite",
+  "sqlite3def --apply --file backend/schema/thumbs.sql backend/wikiart-thumbs.sqlite",
+  "sqlite3def --apply --file backend/schema/metadata.sql backend/wikiart-metadata.sqlite",
+]

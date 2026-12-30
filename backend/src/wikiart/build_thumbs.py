@@ -4,6 +4,7 @@ parquet と索引 (DuckDB) は読むだけで書き換えない。キーは cont
 索引を作り直して id が変わってもサムネイルは作り直さなくてよい。
 保存済みの content_id と、画像が無い・壊れていて skipped に記録したものは飛ばすので、
 中断後やデータ追加後は再実行するだけでよい。
+テーブルは schema/thumbs.sql で定義し、mise run migrate で作る。
 """
 
 import argparse
@@ -27,10 +28,6 @@ def open_store(path: Path) -> sqlite3.Connection:
     con = sqlite3.connect(path, timeout=60)
     # API は読み取り専用マウント越しに開くため、書き込み可能な -wal/-shm を要する WAL は使わない
     con.execute("PRAGMA journal_mode=DELETE")
-    con.execute("CREATE TABLE IF NOT EXISTS thumbs (content_id TEXT PRIMARY KEY, data BLOB NOT NULL)")
-    # 画像が無い・デコードできないもの。毎回そのファイルを読み直さないよう記録しておく
-    con.execute("CREATE TABLE IF NOT EXISTS skipped (content_id TEXT PRIMARY KEY, reason TEXT NOT NULL)")
-    con.commit()
     return con
 
 

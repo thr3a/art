@@ -20,6 +20,7 @@ https://huggingface.co/datasets/BenjaminAzoulay/wikiart-parquet
 
 - `backend/data/` の parquet はダウンロードしたデータで、今後更新されることがある。書き換え・追加・削除など一切手を入れない。
 - API が書き込むデータは `userdata/app.sqlite` に置く。他の書き込み機能もこのファイルにテーブルを足す。
+- SQLite のテーブルは `backend/schema/*.sql` だけで定義し、Python に `CREATE TABLE` を書かない。変えたらデプロイやスクリプト実行の前に `mise run migrate` を実行する。
 - 作品は索引の連番 `id` ではなく `content_id` で保存し、表示時に今の `id` へ引き直す（索引から消えた作品は表示しないが行は消さない）。
 - `build_thumbs.py` は索引 (`wikiart-index.duckdb`) に書き込まない。
 - エンドポイントは `async def` ではなく同期 `def` で書く（DuckDB の cursor がスレッドローカルのため）。

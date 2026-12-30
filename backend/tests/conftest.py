@@ -2,6 +2,7 @@
 
 import io
 import os
+import sqlite3
 import tempfile
 from pathlib import Path
 
@@ -67,8 +68,13 @@ _write_parquet(_data_dir / "train-00000-of-00001.parquet")
 os.environ["WIKIART_DATA_DIR"] = str(_data_dir)
 os.environ["WIKIART_INDEX"] = str(Path(_tmp.name) / "index.duckdb")
 os.environ["WIKIART_THUMBS"] = str(Path(_tmp.name) / "thumbs.sqlite")
-# 親ディレクトリが無くても作られることも確かめる
-os.environ["WIKIART_APP_DB"] = str(Path(_tmp.name) / "userdata" / "app.sqlite")
+os.environ["WIKIART_APP_DB"] = str(Path(_tmp.name) / "app.sqlite")
+
+# 本番は mise run migrate で作るテーブルを、同じ定義から作る
+for _name in ("app", "thumbs", "metadata"):
+    _con = sqlite3.connect(Path(_tmp.name) / f"{_name}.sqlite")
+    _con.executescript((Path(__file__).parents[1] / "schema" / f"{_name}.sql").read_text())
+    _con.close()
 
 
 @pytest.fixture(scope="session")
