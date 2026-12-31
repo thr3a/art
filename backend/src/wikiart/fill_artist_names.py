@@ -2,6 +2,7 @@
 
 化けるのは、WikiArt の作品 API が lastNameFirst 未登録の作者に U+FFFF を返すため。
 作者一覧 (AlphabetJson のダンプ) の表示名を使い、一覧に無い作者は artist_slug から復元する。
+保存した名前は、次に索引を作り直したとき (build_index.py) に反映される。
 """
 
 import argparse
@@ -34,7 +35,7 @@ def fill(index_path: Path, metadata_path: Path, artists_path: Path) -> None:
     names = {a["url"]: a["artistName"].strip() for a in artists}
     with duckdb.connect(str(index_path), read_only=True) as index:
         artworks = index.execute(
-            "SELECT content_id, artist_slug FROM artworks WHERE artist_name = chr(65535)"
+            "SELECT content_id, artist_slug FROM artworks WHERE raw_artist_name = chr(65535)"
         ).fetchall()
 
     slugs = {slug for _, slug in artworks}

@@ -93,9 +93,9 @@ def client():
 
     from wikiart.build_index import build
     from wikiart.build_thumbs import build as build_thumbs
-    from wikiart.config import DATA_DIR, INDEX_PATH, THUMB_SIZE, THUMBS_PATH
+    from wikiart.config import DATA_DIR, INDEX_PATH, METADATA_PATH, THUMB_SIZE, THUMBS_PATH
 
-    build(DATA_DIR, INDEX_PATH)
+    build(DATA_DIR, INDEX_PATH, METADATA_PATH)
     build_thumbs(DATA_DIR, THUMBS_PATH, THUMB_SIZE, workers=1)
     from wikiart.app import app
 

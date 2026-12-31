@@ -50,7 +50,7 @@ def load_rows() -> list[dict]:
         artists = index.execute(
             """
             SELECT artist_slug, list(id ORDER BY id), list(content_id ORDER BY id)
-            FROM artworks WHERE artist_name = chr(65535) GROUP BY 1
+            FROM artworks WHERE raw_artist_name = chr(65535) GROUP BY 1
             """
         ).fetchall()
 

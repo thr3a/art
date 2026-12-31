@@ -59,7 +59,7 @@ def find_artworks(year: int | None = None) -> list[tuple[str, str, str]]:
     """判定対象の (content_id, 題名, 作者名)。year を渡すと year 〜 year + 99 年の作品だけ。"""
     # 作者名が U+FFFF に化けている作品と、習作 (genre は複数入りのこともある) は対象外
     where = """
-        artist_name <> chr(65535)
+        raw_artist_name <> chr(65535)
         AND NOT contains(coalesce(genre, ''), 'sketch and study')
     """
     params = []

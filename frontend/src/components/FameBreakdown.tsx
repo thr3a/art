@@ -13,14 +13,9 @@ const NUMERIC = { fontVariantNumeric: 'tabular-nums' };
 
 const Breakdown = ({ label, value }: { label: string; value: FameScore }) => (
   <Stack gap={6}>
-    <Group justify='space-between'>
-      <Text size='sm' fw='bold'>
-        {label}
-      </Text>
-      <Text size='sm' fw='bold' style={NUMERIC}>
-        {value.score.toFixed(4)}
-      </Text>
-    </Group>
+    <Text size='sm' fw='bold'>
+      {label}
+    </Text>
     {LEVELS.map((level) => (
       <Group key={level.key} gap='xs' wrap='nowrap'>
         <Text size='sm' w={172} style={{ flexShrink: 0 }}>
@@ -37,7 +32,7 @@ const Breakdown = ({ label, value }: { label: string; value: FameScore }) => (
 
 type Props = { fame: Fame | null };
 
-// 判断 AI が付けた知名度 (0〜2) と、3 段階それぞれの確率
+// 判断 AI が付けた知名度の、3 段階それぞれの確率
 export const FameBreakdown = ({ fame }: Props) => (
   <Paper withBorder p='sm'>
     {fame ? (
