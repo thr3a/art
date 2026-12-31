@@ -3,6 +3,7 @@
 artist_name が U+FFFF に化けている作品は、fill_artist_names.py が wikiart-metadata.sqlite に
 保存した作者名で上書きする。元の値は raw_artist_name に残す。
 作者名の日本語表記 (fetch_artist_names_ja.py が保存) は artist_name_ja に入れる。
+制作年が無い作品は、wikiart-metadata.sqlite の completion_year があればそれで埋める。
 """
 
 import argparse
@@ -15,7 +16,7 @@ import duckdb
 from wikiart.config import DATA_DIR, INDEX_PATH, METADATA_PATH
 
 
-def load_names(metadata_path: Path, column: str) -> list[tuple[str, str]]:
+def load_metadata(metadata_path: Path, column: str) -> list[tuple]:
     if not metadata_path.exists():
         return []
     con = sqlite3.connect(metadata_path.resolve().as_uri() + "?mode=ro", uri=True, timeout=60)
@@ -28,8 +29,9 @@ def load_names(metadata_path: Path, column: str) -> list[tuple[str, str]]:
 
 
 def build(data_dir: Path, index_path: Path, metadata_path: Path) -> None:
-    filled = load_names(metadata_path, "artist_name")
-    japanese = load_names(metadata_path, "artist_name_ja")
+    filled = load_metadata(metadata_path, "artist_name")
+    japanese = load_metadata(metadata_path, "artist_name_ja")
+    years = load_metadata(metadata_path, "completion_year")
     tmp_path = index_path.with_suffix(".tmp")
     tmp_path.unlink(missing_ok=True)
     started = time.time()
@@ -63,6 +65,16 @@ def build(data_dir: Path, index_path: Path, metadata_path: Path) -> None:
             WHERE artworks.content_id = ja.content_id
             """,
             [[cid for cid, _ in japanese], [name for _, name in japanese]],
+        )
+        # completion_year は元データの表記 ('1910.0') に揃える
+        con.execute(
+            """
+            UPDATE artworks SET year = filled.year, year_as_string = filled.year::VARCHAR,
+                completion_year = filled.year::DOUBLE::VARCHAR
+            FROM (SELECT unnest(?::VARCHAR[]) AS content_id, unnest(?::INTEGER[]) AS year) AS filled
+            WHERE artworks.content_id = filled.content_id AND artworks.year IS NULL
+            """,
+            [[cid for cid, _ in years], [year for _, year in years]],
         )
         con.execute("CREATE UNIQUE INDEX artworks_id ON artworks (id)")
         count, garbled, left, named_ja = con.execute(

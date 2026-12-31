@@ -80,8 +80,9 @@ for _name in ("app", "thumbs", "metadata"):
 # 先頭の作品は判定済みで日本語の作者名あり、2 件目は作者名を補完しただけ、残りは行なし
 with sqlite3.connect(Path(_tmp.name) / "metadata.sqlite") as _con:
     _con.execute(
-        "INSERT INTO metadata VALUES ('1000', 1.6116, 0.0667, 0.255, 0.6783, "
-        "0.1308, 0.8885, 0.0922, 0.0193, NULL, 'フィンセント・ファン・ゴッホ')"
+        "INSERT INTO metadata (content_id, score_withinfo, p0_withinfo, p1_withinfo, p2_withinfo, "
+        "score, p0, p1, p2, artist_name_ja) VALUES ('1000', 1.6116, 0.0667, 0.255, 0.6783, "
+        "0.1308, 0.8885, 0.0922, 0.0193, 'フィンセント・ファン・ゴッホ')"
     )
     _con.execute("INSERT INTO metadata (content_id, artist_name) VALUES ('1001', 'Someone')")
 _con.close()

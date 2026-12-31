@@ -16,11 +16,11 @@ def paths(tmp_path):
     duckdb.sql(
         f"""
         COPY (
-            SELECT *, NULL::BLOB AS image, '1900' AS completion_year FROM (VALUES
-                ('1', 'Claude Monet', 'claude-monet'),
-                ('2', chr(65535), 'listed-artist'),
-                ('3', chr(65535), 'jan-van-goyen-2')
-            ) AS t (content_id, artist_name, artist_slug)
+            SELECT *, NULL::BLOB AS image, completion_year AS year_as_string FROM (VALUES
+                ('1', 'Claude Monet', 'claude-monet', '1900'),
+                ('2', chr(65535), 'listed-artist', NULL),
+                ('3', chr(65535), 'jan-van-goyen-2', NULL)
+            ) AS t (content_id, artist_name, artist_slug, completion_year)
         ) TO '{data_dir}/a.parquet' (FORMAT parquet)
         """
     )
@@ -90,3 +90,22 @@ def test_japanese_names(paths):
     with duckdb.connect(str(paths[1]), read_only=True) as index:
         names = index.execute("SELECT artist_name_ja FROM artworks ORDER BY id").fetchall()
     assert names == [("クロード・モネ",), (None,), (None,)]
+
+
+def test_fills_only_missing_years(paths):
+    from wikiart.build_index import build
+
+    # 元データに年がある作品は、補完した年があっても元のまま
+    create_metadata(paths[2], [])
+    with sqlite3.connect(paths[2]) as con:
+        con.executemany(
+            "INSERT INTO metadata (content_id, completion_year) VALUES (?, ?)",
+            [("1", 1800), ("2", 1844)],
+        )
+    con.close()
+    build(*paths)
+    with duckdb.connect(str(paths[1]), read_only=True) as index:
+        years = index.execute(
+            "SELECT year, completion_year, year_as_string FROM artworks ORDER BY id"
+        ).fetchall()
+    assert years == [(1900, "1900", "1900"), (1844, "1844.0", "1844"), (None, None, None)]

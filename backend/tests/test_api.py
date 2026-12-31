@@ -45,13 +45,20 @@ def test_list_filters(client):
     assert titles(client.get("/artworks", params={"year_unknown": True})) == ["Untitled"]
 
 
-def test_list_exclude_sketch(client):
+def test_list_painting_only(client, monkeypatch):
+    from wikiart import app
+
     assert client.get("/artworks").json()["total"] == 4
-    res = client.get("/artworks", params={"exclude_sketch": True})
+    res = client.get("/artworks", params={"painting_only": True})
     # genre に "sketch and study" を含む作品 (複数ジャンルの一つでも) を外す
     assert titles(res) == ["Starry Night", "Sunflowers", "Water Lilies"]
-    res = client.get("/artworks", params={"exclude_sketch": True, "genre": "landscape"})
+    res = client.get("/artworks", params={"painting_only": True, "genre": "landscape"})
     assert res.json()["total"] == 2
+    # NON_PAINTING_GENRES の作品も外し、そのジャンルを指定しても 0 件のまま
+    monkeypatch.setattr(app, "NON_PAINTING_GENRES", ["landscape"])
+    assert titles(client.get("/artworks", params={"painting_only": True})) == ["Sunflowers"]
+    res = client.get("/artworks", params={"painting_only": True, "genre": "landscape"})
+    assert res.json()["total"] == 0
 
 
 def test_list_famous(client, monkeypatch):

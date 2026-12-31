@@ -58,10 +58,8 @@ const ERAS: { label: string; from: number | null; to: number }[] = [
   ...[1500, 1600, 1700, 1800, 1900, 2000].map((y) => ({ label: `${y}年代`, from: y, to: y + 99 }))
 ];
 
-const SKETCH_GENRE = 'sketch and study';
-
-// 習作 (sketch and study) は既定で除外する。URL に sketch=1 があるときだけ含める
-const includesSketch = (params: URLSearchParams) => params.get('sketch') === '1';
+// 彫刻・写真などと習作は既定で除外する。URL に all_genres=1 があるときだけ含める
+const isPaintingOnly = (params: URLSearchParams) => params.get('all_genres') !== '1';
 
 const isFamousOnly = (params: URLSearchParams) => params.get('famous') === '1';
 
@@ -92,8 +90,7 @@ const toApiParams = (params: URLSearchParams) => {
   api.set('sort', sortOf(params));
   const seed = params.get('seed');
   if (seed) api.set('seed', seed);
-  // ジャンルで習作そのものを選んでいるときは除外しない
-  if (!includesSketch(params) && !params.get('genre')?.includes(SKETCH_GENRE)) api.set('exclude_sketch', 'true');
+  if (isPaintingOnly(params)) api.set('painting_only', 'true');
   if (isFamousOnly(params)) api.set('famous', 'true');
   api.set('limit', String(PAGE_SIZE));
   api.set('offset', String((pageOf(params) - 1) * PAGE_SIZE));
@@ -236,9 +233,9 @@ const Filters = ({ params, facets, onChange }: FiltersProps) => {
         </Group>
         <Group>
           <Checkbox
-            label='習作 (sketch and study) を除外'
-            checked={!includesSketch(params)}
-            onChange={(e) => onChange({ ...textUpdates(), sketch: e.currentTarget.checked ? null : '1' })}
+            label='絵画のみ'
+            checked={isPaintingOnly(params)}
+            onChange={(e) => onChange({ ...textUpdates(), all_genres: e.currentTarget.checked ? null : '1' })}
           />
           <Checkbox
             label='有名な絵だけ (1400〜1950年の西洋絵画)'

@@ -203,6 +203,7 @@ NON_PAINTING_GENRES = [
     "sculpture", "photo", "design", "installation", "architecture", "furniture", "utensil",
     "jewelry", "advertisement", "mobile", "stabile", "ornament", "object", "performance",
     "graffiti", "digital", "animation", "calligraphy", "artist's book",
+    "video", "augmented reality", "tapestry", "mosaic",
 ]
 # 1 つ目の引数は有名な順の content_id。
 # 年代不明の作品は、年代が分かる作品の 2/3 以上が範囲外の様式 (Pop Art など) なら外す
@@ -264,7 +265,7 @@ def build_where(
     year_from: int | None,
     year_to: int | None,
     year_unknown: bool = False,
-    exclude_sketch: bool = False,
+    painting_only: bool = False,
     famous: bool = False,
 ) -> tuple[str, list]:
     clauses, params = [], []
@@ -286,9 +287,10 @@ def build_where(
         params.append(year_to)
     if year_unknown:
         clauses.append("year IS NULL")
-    if exclude_sketch:
-        clauses.append("(genre IS NULL OR genre NOT LIKE ?)")
-        params.append(f"%{SKETCH_GENRE}%")
+    if painting_only:
+        # ジャンル未設定の作品は残す
+        clauses.append("NOT list_has_any(string_split(coalesce(genre, ''), ', '), ?::VARCHAR[])")
+        params.append([*NON_PAINTING_GENRES, SKETCH_GENRE])
     if famous:
         clauses.append("content_id IN (SELECT unnest(?::VARCHAR[]))")
         params.append(famous_content_ids())
@@ -307,7 +309,7 @@ def list_artworks(
     year_from: int | None = None,
     year_to: int | None = None,
     year_unknown: bool = False,
-    exclude_sketch: bool = False,
+    painting_only: bool = False,
     famous: bool = False,
     sort: Sort = "id",
     seed: int = 0,
@@ -320,7 +322,7 @@ def list_artworks(
         year_from,
         year_to,
         year_unknown,
-        exclude_sketch,
+        painting_only,
         famous,
     )
     total = db().execute(f"SELECT count(*) FROM artworks {where}", params).fetchone()[0]
