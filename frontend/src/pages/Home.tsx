@@ -38,8 +38,17 @@ const SORT_OPTIONS: { value: Sort; label: string }[] = [
   { value: 'id', label: 'ID 順' },
   { value: 'year', label: '制作年 (古い順)' },
   { value: 'year_desc', label: '制作年 (新しい順)' },
+  { value: 'famous', label: '有名順' },
   { value: 'random', label: 'ランダム' }
 ];
+
+// URL に sort が無いときの並び順
+const DEFAULT_SORT: Sort = 'famous';
+
+const sortOf = (params: URLSearchParams): Sort => {
+  const sort = params.get('sort');
+  return isSort(sort) ? sort : DEFAULT_SORT;
+};
 
 const FILTER_KEYS = ['q', 'artist_name', 'style', 'genre', 'year_from', 'year_to', 'year_unknown'] as const;
 
@@ -80,8 +89,7 @@ const toApiParams = (params: URLSearchParams) => {
     const v = params.get(key);
     if (v) api.set(key, v);
   }
-  const sort = params.get('sort');
-  if (isSort(sort)) api.set('sort', sort);
+  api.set('sort', sortOf(params));
   const seed = params.get('seed');
   if (seed) api.set('seed', seed);
   // ジャンルで習作そのものを選んでいるときは除外しない
@@ -103,8 +111,7 @@ const Filters = ({ params, facets, onChange }: FiltersProps) => {
   const [q, setQ] = useState(params.get('q') ?? '');
   const [yearFrom, setYearFrom] = useState<string | number>(params.get('year_from') ?? '');
   const [yearTo, setYearTo] = useState<string | number>(params.get('year_to') ?? '');
-  const sortParam = params.get('sort');
-  const sort: Sort = isSort(sortParam) ? sortParam : 'id';
+  const sort = sortOf(params);
   const isEra = (era: (typeof ERAS)[number]) =>
     params.get('year_from') === (era.from === null ? null : String(era.from)) &&
     params.get('year_to') === String(era.to);
@@ -168,7 +175,7 @@ const Filters = ({ params, facets, onChange }: FiltersProps) => {
             onChange={(v) =>
               onChange({
                 ...textUpdates(),
-                sort: v === 'id' ? null : v,
+                sort: v === DEFAULT_SORT ? null : v,
                 seed: v === 'random' ? String(randomSeed()) : null
               })
             }
@@ -311,7 +318,11 @@ export default function Home() {
     <Container size='xl' py='md'>
       <Stack>
         <Group justify='space-between'>
-          <Title order={2}>WikiArt Viewer</Title>
+          <Title order={2}>
+            <Link to='/' style={{ color: 'inherit', textDecoration: 'none' }}>
+              WikiArt Viewer
+            </Link>
+          </Title>
           <Button component={Link} to='/lists' variant='default' leftSection={<IconBookmarks size={16} />}>
             リスト
           </Button>

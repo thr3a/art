@@ -46,12 +46,19 @@ def db() -> duckdb.DuckDBPyConnection:
     return _local.cur
 
 
-Sort = Literal["id", "year", "year_desc", "random"]
+Sort = Literal["id", "year", "year_desc", "famous", "random"]
 
 SORTS: dict[str, str] = {
     "id": "id",
     "year": "year NULLS LAST, id",
     "year_desc": "year DESC NULLS LAST, id",
+    # 引数は有名な順の content_id。未判定の作品は最後に回す
+    "famous": """(
+        SELECT pos FROM (
+            SELECT unnest(ids) AS content_id, generate_subscripts(ids, 1) AS pos
+            FROM (SELECT ?::VARCHAR[] AS ids)
+        ) AS known WHERE known.content_id = artworks.content_id
+    ) NULLS LAST, id""",
     "random": "hash(id + ?), id",
 }
 
@@ -227,17 +234,20 @@ FAMOUS_SQL = """
 """
 
 
-def famous_content_ids() -> list[str]:
+def content_ids_by_fame(max_p0: float = 1) -> list[str]:
+    """判定済みの作品を有名な順（題名ありの p0 が低い順）に返す。"""
     con = metadata_db()
     if con is None:
         return []
-    known = [
-        r[0]
-        for r in con.execute(
-            "SELECT content_id FROM metadata WHERE p0_withinfo <= ? ORDER BY p0_withinfo, content_id",
-            [FAMOUS_MAX_P0],
-        )
-    ]
+    rows = con.execute(
+        "SELECT content_id FROM metadata WHERE p0_withinfo <= ? ORDER BY p0_withinfo, content_id",
+        [max_p0],
+    )
+    return [r[0] for r in rows]
+
+
+def famous_content_ids() -> list[str]:
+    known = content_ids_by_fame(FAMOUS_MAX_P0)
     rows = db().execute(
         FAMOUS_SQL,
         [
@@ -314,7 +324,11 @@ def list_artworks(
         famous,
     )
     total = db().execute(f"SELECT count(*) FROM artworks {where}", params).fetchone()[0]
-    order_params = [seed] if sort == "random" else []
+    order_params = []
+    if sort == "random":
+        order_params = [seed]
+    elif sort == "famous":
+        order_params = [content_ids_by_fame()]
     rows = db().execute(
         f"SELECT content_id, {SUMMARY_COLUMNS} "
         f"FROM artworks {where} ORDER BY {SORTS[sort]} LIMIT ? OFFSET ?",

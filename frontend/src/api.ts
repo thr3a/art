@@ -100,7 +100,7 @@ export type Facets = {
   artist_name: ArtistFacetValue[];
 };
 
-export const SORTS = ['id', 'year', 'year_desc', 'random'] as const;
+export const SORTS = ['id', 'year', 'year_desc', 'famous', 'random'] as const;
 export type Sort = (typeof SORTS)[number];
 
 export const isSort = (v: string | null): v is Sort => SORTS.some((s) => s === v);

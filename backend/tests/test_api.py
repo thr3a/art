@@ -87,6 +87,22 @@ def test_list_sort(client):
     assert client.get("/artworks", params={"sort": "bogus"}).status_code == 422
 
 
+def test_list_sort_famous(client, monkeypatch):
+    from wikiart import app
+
+    # 判定済みの Starry Night が先頭、未判定は id 順で後ろ
+    assert titles(client.get("/artworks", params={"sort": "famous"})) == [
+        "Starry Night", "Sunflowers", "Water Lilies", "Untitled",
+    ]
+    monkeypatch.setattr(app, "content_ids_by_fame", lambda *_: ["1002", "gone", "1000"])
+    assert titles(client.get("/artworks", params={"sort": "famous"})) == [
+        "Water Lilies", "Starry Night", "Sunflowers", "Untitled",
+    ]
+    # 絞り込みやページ送りと併用できる
+    params = {"sort": "famous", "genre": "landscape", "limit": 1, "offset": 1}
+    assert titles(client.get("/artworks", params=params)) == ["Starry Night"]
+
+
 def test_detail(client):
     res = client.get("/artworks/2")
     assert res.status_code == 200
