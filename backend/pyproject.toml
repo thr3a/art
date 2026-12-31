@@ -19,6 +19,8 @@ dependencies = [
 wikiart = "wikiart:main"
 wikiart-index = "wikiart.build_index:main"
 wikiart-thumbs = "wikiart.build_thumbs:main"
+wikiart-fame = "wikiart.fame:main"
+wikiart-artist-names = "wikiart.fill_artist_names:main"
 
 [build-system]
 requires = ["uv_build>=0.13.9,<0.14.0"]
