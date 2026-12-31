@@ -55,8 +55,13 @@ def ask(state: str, image: bytes) -> tuple[float, float, float, float]:
     return answer["score"], p["0"], p["1"], p["2"]
 
 
-def find_artworks(year: int | None = None) -> list[tuple[str, str, str]]:
-    """判定対象の (content_id, 題名, 作者名)。year を渡すと year 〜 year + 99 年の作品だけ。"""
+def find_artworks(
+    year: int | None = None, year_unknown: bool = False
+) -> list[tuple[str, str, str]]:
+    """判定対象の (content_id, 題名, 作者名)。
+
+    year を渡すと year 〜 year + 99 年の作品だけ、year_unknown なら年代不明の作品だけ。
+    """
     # 作者名が U+FFFF に化けている作品と、習作 (genre は複数入りのこともある) は対象外
     where = """
         raw_artist_name <> chr(65535)
@@ -66,6 +71,8 @@ def find_artworks(year: int | None = None) -> list[tuple[str, str, str]]:
     if year is not None:
         where += " AND year BETWEEN ? AND ?"
         params = [year, year + 99]
+    if year_unknown:
+        where += " AND year IS NULL"
     with duckdb.connect(str(INDEX_PATH), read_only=True) as index:
         # 途中で止めても作者が偏らないよう、id 順ではなくばらばらの順にする
         return index.execute(
@@ -77,9 +84,11 @@ def find_artworks(year: int | None = None) -> list[tuple[str, str, str]]:
         ).fetchall()
 
 
-def label(year: int | None = None, limit: int | None = None) -> None:
+def label(
+    year: int | None = None, limit: int | None = None, year_unknown: bool = False
+) -> None:
     """未判定の作品を順に判定する。"""
-    artworks = find_artworks(year)
+    artworks = find_artworks(year, year_unknown)
     con = open_metadata(METADATA_PATH)
     done = {r[0] for r in con.execute("SELECT content_id FROM metadata")}
     thumbs = sqlite3.connect(f"file:{THUMBS_PATH}?mode=ro", uri=True)
@@ -138,13 +147,15 @@ def label(year: int | None = None, limit: int | None = None) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    period = parser.add_mutually_exclusive_group()
+    period.add_argument(
         "--year", type=int, help="この年から 100 年分だけ判定する (1600 なら 1600〜1699 年)"
     )
+    period.add_argument("--year-unknown", action="store_true", help="年代不明の作品だけ判定する")
     parser.add_argument("--limit", type=int, help="この件数だけ判定して終わる (試し用)")
     args = parser.parse_args()
     try:
-        label(args.year, args.limit)
+        label(args.year, args.limit, args.year_unknown)
     except KeyboardInterrupt:
         raise SystemExit(130) from None
 
