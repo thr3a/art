@@ -18,10 +18,11 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { type ArtworkDetail, artistLabel, fetchArtwork, imageUrl } from '../api';
 import { BookmarkIcon } from '../components/BookmarkIcon';
+import { FameBreakdown } from '../components/FameBreakdown';
 import { SaveToListModal } from '../components/SaveToListModal';
 
-// 表に出す項目 (bookmarked は保存ボタンで示す)
-type Field = Exclude<keyof ArtworkDetail, 'bookmarked'>;
+// 表に出す項目 (bookmarked は保存ボタン、fame は FameBreakdown で示す)
+type Field = Exclude<keyof ArtworkDetail, 'bookmarked' | 'fame'>;
 
 const FIELD_LABELS: [Field, string][] = [
   ['artist_name', '作者'],
@@ -125,6 +126,7 @@ export default function Artwork() {
                 {art.bookmarked ? '保存済み' : '保存'}
               </Button>
             </Group>
+            <FameBreakdown fame={art.fame} />
             <Table withRowBorders verticalSpacing='xs'>
               <Table.Tbody>
                 {FIELD_LABELS.map(([field, label]) => {

@@ -22,6 +22,21 @@ export type ArtworkList = {
   items: ArtworkSummary[];
 };
 
+// score は 0〜2。p0 / p1 / p2 は 3 段階それぞれの確率
+export type FameScore = {
+  score: number;
+  p0: number;
+  p1: number;
+  p2: number;
+};
+
+export type Fame = {
+  // 画像 + 題名 + 作者名で判定した結果
+  withinfo: FameScore;
+  // 画像だけで判定した結果
+  image_only: FameScore;
+};
+
 export type ArtworkDetail = {
   id: number;
   title: string | null;
@@ -48,6 +63,8 @@ export type ArtworkDetail = {
   artwork_url: string | null;
   source_image_url: string | null;
   bookmarked: boolean;
+  // 未判定なら null
+  fame: Fame | null;
 };
 
 export type BookmarkList = {

@@ -75,6 +75,16 @@ def test_detail(client):
     assert body["row"] == 2
 
 
+def test_detail_fame(client):
+    assert client.get("/artworks/0").json()["fame"] == {
+        "withinfo": {"score": 1.6116, "p0": 0.0667, "p1": 0.255, "p2": 0.6783},
+        "image_only": {"score": 0.1308, "p0": 0.8885, "p1": 0.0922, "p2": 0.0193},
+    }
+    # 作者名だけの行と、行が無い作品はどちらも未判定
+    assert client.get("/artworks/1").json()["fame"] is None
+    assert client.get("/artworks/2").json()["fame"] is None
+
+
 def test_detail_not_found(client):
     assert client.get("/artworks/999").status_code == 404
 

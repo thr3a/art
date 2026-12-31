@@ -69,12 +69,22 @@ os.environ["WIKIART_DATA_DIR"] = str(_data_dir)
 os.environ["WIKIART_INDEX"] = str(Path(_tmp.name) / "index.duckdb")
 os.environ["WIKIART_THUMBS"] = str(Path(_tmp.name) / "thumbs.sqlite")
 os.environ["WIKIART_APP_DB"] = str(Path(_tmp.name) / "app.sqlite")
+os.environ["WIKIART_METADATA"] = str(Path(_tmp.name) / "metadata.sqlite")
 
 # 本番は mise run migrate で作るテーブルを、同じ定義から作る
 for _name in ("app", "thumbs", "metadata"):
     _con = sqlite3.connect(Path(_tmp.name) / f"{_name}.sqlite")
     _con.executescript((Path(__file__).parents[1] / "schema" / f"{_name}.sql").read_text())
     _con.close()
+
+# 先頭の作品は判定済み、2 件目は作者名を補完しただけ、残りは行なし
+with sqlite3.connect(Path(_tmp.name) / "metadata.sqlite") as _con:
+    _con.execute(
+        "INSERT INTO metadata VALUES ('1000', 1.6116, 0.0667, 0.255, 0.6783, "
+        "0.1308, 0.8885, 0.0922, 0.0193, NULL)"
+    )
+    _con.execute("INSERT INTO metadata (content_id, artist_name) VALUES ('1001', 'Someone')")
+_con.close()
 
 
 @pytest.fixture(scope="session")

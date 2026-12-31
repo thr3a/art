@@ -12,11 +12,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, StringConstraints
 
 from wikiart.appdb import app_db
+from wikiart.artist_fill_check import router as artist_fill_check_router
 from wikiart.config import (
     DATA_DIR,
     DEFAULT_LIMIT,
     INDEX_PATH,
     MAX_LIMIT,
+    METADATA_PATH,
     ROW_GROUP_CACHE,
     THUMBS_PATH,
 )
@@ -30,6 +32,7 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
     allow_headers=["Content-Type"],
 )
+app.include_router(artist_fill_check_router)
 
 _con = duckdb.connect(str(INDEX_PATH), read_only=True)
 _local = threading.local()
@@ -78,6 +81,21 @@ class ArtworkList(BaseModel):
     items: list[ArtworkSummary]
 
 
+class FameScore(BaseModel):
+    # 0〜2。p0 / p1 / p2 は fame.py の QUESTION の criteria それぞれの確率
+    score: float
+    p0: float
+    p1: float
+    p2: float
+
+
+class Fame(BaseModel):
+    # 画像 + 題名 + 作者名で判定した結果
+    withinfo: FameScore
+    # 画像だけで判定した結果
+    image_only: FameScore
+
+
 class ArtworkDetail(BaseModel):
     id: int
     title: str | None
@@ -106,9 +124,11 @@ class ArtworkDetail(BaseModel):
     file: str
     row: int
     bookmarked: bool = False
+    # 未判定なら None
+    fame: Fame | None = None
 
 
-DETAIL_FIELDS = [f for f in ArtworkDetail.model_fields if f != "bookmarked"]
+DETAIL_FIELDS = [f for f in ArtworkDetail.model_fields if f not in ("bookmarked", "fame")]
 
 
 def bookmarked_content_ids(content_ids: list[str]) -> set[str]:
@@ -119,6 +139,36 @@ def bookmarked_content_ids(content_ids: list[str]) -> set[str]:
         f"SELECT DISTINCT content_id FROM list_items WHERE content_id IN ({marks})", content_ids
     ).fetchall()
     return {r[0] for r in rows}
+
+
+def metadata_db() -> sqlite3.Connection | None:
+    # サムネイルと同じく任意。ファイルがまだ無ければ None を返し、できた後のリクエストで開く
+    if not hasattr(_local, "metadata"):
+        if not METADATA_PATH.exists():
+            return None
+        _local.metadata = sqlite3.connect(
+            METADATA_PATH.resolve().as_uri() + "?mode=ro", uri=True, timeout=10
+        )
+    return _local.metadata
+
+
+def load_fame(content_id: str) -> Fame | None:
+    con = metadata_db()
+    if con is None:
+        return None
+    # 作者名を補完しただけの行はスコアが NULL なので未判定として扱う
+    row = con.execute(
+        "SELECT score_withinfo, p0_withinfo, p1_withinfo, p2_withinfo, score, p0, p1, p2 "
+        "FROM metadata WHERE content_id = ? AND score_withinfo IS NOT NULL AND score IS NOT NULL",
+        [content_id],
+    ).fetchone()
+    if row is None:
+        return None
+    names = list(FameScore.model_fields)
+    return Fame(
+        withinfo=FameScore(**dict(zip(names, row[:4]))),
+        image_only=FameScore(**dict(zip(names, row[4:]))),
+    )
 
 
 def build_where(
@@ -240,6 +290,7 @@ def get_artwork(art_id: ArtId) -> ArtworkDetail:
     detail = ArtworkDetail(**dict(zip(DETAIL_FIELDS, row)))
     if detail.content_id is not None:
         detail.bookmarked = bool(bookmarked_content_ids([detail.content_id]))
+        detail.fame = load_fame(detail.content_id)
     return detail
 
 
