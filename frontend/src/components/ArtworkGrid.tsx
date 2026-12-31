@@ -43,7 +43,7 @@ export const ArtworkGrid = ({ items, from, loading = false, onBookmarkClick }: P
               {item.title ?? '(無題)'}
             </Text>
             <Text size='xs' c='dimmed' lineClamp={1}>
-              {artistLabel(item.artist_name)}
+              {item.artist_name_ja ?? artistLabel(item.artist_name)}
               {item.year ? ` · ${item.year}` : ''}
             </Text>
           </Box>

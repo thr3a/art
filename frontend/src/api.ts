@@ -8,6 +8,8 @@ export type ArtworkSummary = {
   id: number;
   title: string | null;
   artist_name: string | null;
+  // 日本語表記。分からない作者は null
+  artist_name_ja: string | null;
   year: string | null;
   width: number | null;
   height: number | null;
@@ -41,6 +43,8 @@ export type ArtworkDetail = {
   id: number;
   title: string | null;
   artist_name: string | null;
+  // 日本語表記。分からない作者は null
+  artist_name_ja: string | null;
   completion_year: string | null;
   year_as_string: string | null;
   style: string | null;
@@ -87,10 +91,13 @@ export type ArtworkListMembership = {
 
 export type FacetValue = { value: string; count: number };
 
+// name_ja は value (元の作者名) の日本語表記。分からない作者は null
+export type ArtistFacetValue = FacetValue & { name_ja: string | null };
+
 export type Facets = {
   style: FacetValue[];
   genre: FacetValue[];
-  artist_name: FacetValue[];
+  artist_name: ArtistFacetValue[];
 };
 
 export const SORTS = ['id', 'year', 'year_desc', 'random'] as const;

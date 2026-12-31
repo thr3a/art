@@ -77,11 +77,11 @@ for _name in ("app", "thumbs", "metadata"):
     _con.executescript((Path(__file__).parents[1] / "schema" / f"{_name}.sql").read_text())
     _con.close()
 
-# 先頭の作品は判定済み、2 件目は作者名を補完しただけ、残りは行なし
+# 先頭の作品は判定済みで日本語の作者名あり、2 件目は作者名を補完しただけ、残りは行なし
 with sqlite3.connect(Path(_tmp.name) / "metadata.sqlite") as _con:
     _con.execute(
         "INSERT INTO metadata VALUES ('1000', 1.6116, 0.0667, 0.255, 0.6783, "
-        "0.1308, 0.8885, 0.0922, 0.0193, NULL)"
+        "0.1308, 0.8885, 0.0922, 0.0193, NULL, 'フィンセント・ファン・ゴッホ')"
     )
     _con.execute("INSERT INTO metadata (content_id, artist_name) VALUES ('1001', 'Someone')")
 _con.close()

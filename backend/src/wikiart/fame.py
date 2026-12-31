@@ -90,7 +90,9 @@ def label(
     """未判定の作品を順に判定する。"""
     artworks = find_artworks(year, year_unknown)
     con = open_metadata(METADATA_PATH)
-    done = {r[0] for r in con.execute("SELECT content_id FROM metadata")}
+    done = {r[0] for r in con.execute(
+        "SELECT content_id FROM metadata WHERE score_withinfo IS NOT NULL"  # 作者名だけの行は未判定
+    )}
     thumbs = sqlite3.connect(f"file:{THUMBS_PATH}?mode=ro", uri=True)
     has_thumb = {r[0] for r in thumbs.execute("SELECT content_id FROM thumbs")}
     todo = [a for a in artworks if a[0] in has_thumb and a[0] not in done]
@@ -111,6 +113,10 @@ def label(
                     score_withinfo, p0_withinfo, p1_withinfo, p2_withinfo,
                     score, p0, p1, p2
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (content_id) DO UPDATE SET
+                    score_withinfo = excluded.score_withinfo, p0_withinfo = excluded.p0_withinfo,
+                    p1_withinfo = excluded.p1_withinfo, p2_withinfo = excluded.p2_withinfo,
+                    score = excluded.score, p0 = excluded.p0, p1 = excluded.p1, p2 = excluded.p2
                 """,
                 rows,
             )

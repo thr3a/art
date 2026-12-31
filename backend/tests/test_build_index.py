@@ -77,3 +77,16 @@ def test_fill_again_after_overwrite(paths, tmp_path):
         fill(index_path, metadata_path, artists)
         build(*paths)
         assert [n for _, n, _ in read_names(index_path)] == ["Claude Monet", name, "Jan van Goyen"]
+
+
+def test_japanese_names(paths):
+    from wikiart.build_index import build
+
+    create_metadata(paths[2], [])
+    with sqlite3.connect(paths[2]) as con:
+        con.execute("INSERT INTO metadata (content_id, artist_name_ja) VALUES ('1', 'クロード・モネ')")
+    con.close()
+    build(*paths)
+    with duckdb.connect(str(paths[1]), read_only=True) as index:
+        names = index.execute("SELECT artist_name_ja FROM artworks ORDER BY id").fetchall()
+    assert names == [("クロード・モネ",), (None,), (None,)]

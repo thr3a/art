@@ -21,6 +21,7 @@ import { IconArrowsShuffle, IconBookmarks, IconSearch } from '@tabler/icons-reac
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
+  type ArtistFacetValue,
   type ArtworkList,
   type Facets,
   type FacetValue,
@@ -53,10 +54,19 @@ const SKETCH_GENRE = 'sketch and study';
 // 習作 (sketch and study) は既定で除外する。URL に sketch=1 があるときだけ含める
 const includesSketch = (params: URLSearchParams) => params.get('sketch') === '1';
 
+const isFamousOnly = (params: URLSearchParams) => params.get('famous') === '1';
+
 const randomSeed = () => Math.floor(Math.random() * 1_000_000);
 
 const toOptions = (values: FacetValue[] | undefined) =>
   (values ?? []).map((f) => ({ value: f.value, label: `${f.value} (${f.count})` }));
+
+// Select はラベルの文字で候補を絞るので、日本語でも元の名前でも探せるよう両方を入れる
+const toArtistOptions = (values: ArtistFacetValue[] | undefined) =>
+  (values ?? []).map((f) => ({
+    value: f.value,
+    label: `${f.name_ja ? `${f.name_ja} / ` : ''}${f.value} (${f.count})`
+  }));
 
 const pageOf = (params: URLSearchParams) => {
   const page = Number(params.get('page'));
@@ -76,6 +86,7 @@ const toApiParams = (params: URLSearchParams) => {
   if (seed) api.set('seed', seed);
   // ジャンルで習作そのものを選んでいるときは除外しない
   if (!includesSketch(params) && !params.get('genre')?.includes(SKETCH_GENRE)) api.set('exclude_sketch', 'true');
+  if (isFamousOnly(params)) api.set('famous', 'true');
   api.set('limit', String(PAGE_SIZE));
   api.set('offset', String((pageOf(params) - 1) * PAGE_SIZE));
   return api;
@@ -112,11 +123,15 @@ const Filters = ({ params, facets, onChange }: FiltersProps) => {
     onChange(textUpdates());
   };
 
-  const facetSelect = (key: 'artist_name' | 'style' | 'genre', label: string, values: FacetValue[] | undefined) => (
+  const facetSelect = (
+    key: 'artist_name' | 'style' | 'genre',
+    label: string,
+    data: { value: string; label: string }[]
+  ) => (
     <Select
       label={label}
       placeholder='すべて'
-      data={toOptions(values)}
+      data={data}
       value={params.get(key)}
       onChange={(v) => onChange({ ...textUpdates(), [key]: v })}
       searchable
@@ -137,9 +152,9 @@ const Filters = ({ params, facets, onChange }: FiltersProps) => {
             value={q}
             onChange={(e) => setQ(e.currentTarget.value)}
           />
-          {facetSelect('artist_name', '作者', facets?.artist_name)}
-          {facetSelect('style', 'スタイル', facets?.style)}
-          {facetSelect('genre', 'ジャンル', facets?.genre)}
+          {facetSelect('artist_name', '作者', toArtistOptions(facets?.artist_name))}
+          {facetSelect('style', 'スタイル', toOptions(facets?.style))}
+          {facetSelect('genre', 'ジャンル', toOptions(facets?.genre))}
         </SimpleGrid>
         <Group gap='xs' align='flex-end'>
           <NumberInput label='制作年 (から)' w={140} value={yearFrom} onChange={setYearFrom} allowDecimal={false} />
@@ -212,11 +227,18 @@ const Filters = ({ params, facets, onChange }: FiltersProps) => {
             不明
           </Chip>
         </Group>
-        <Checkbox
-          label='習作 (sketch and study) を除外'
-          checked={!includesSketch(params)}
-          onChange={(e) => onChange({ ...textUpdates(), sketch: e.currentTarget.checked ? null : '1' })}
-        />
+        <Group>
+          <Checkbox
+            label='習作 (sketch and study) を除外'
+            checked={!includesSketch(params)}
+            onChange={(e) => onChange({ ...textUpdates(), sketch: e.currentTarget.checked ? null : '1' })}
+          />
+          <Checkbox
+            label='有名な絵だけ (1400〜1950年の西洋絵画)'
+            checked={isFamousOnly(params)}
+            onChange={(e) => onChange({ ...textUpdates(), famous: e.currentTarget.checked ? '1' : null })}
+          />
+        </Group>
       </Stack>
     </form>
   );

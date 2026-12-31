@@ -14,6 +14,7 @@ def test_list_default(client):
     assert body["offset"] == 0
     assert body["items"][0] == {
         "id": 0, "title": "Starry Night", "artist_name": "Vincent van Gogh",
+        "artist_name_ja": "フィンセント・ファン・ゴッホ",
         "year": "1889", "width": 100, "height": 200, "bookmarked": False,
     }
 
@@ -34,6 +35,7 @@ def test_list_limit_bounds(client):
 def test_list_filters(client):
     assert titles(client.get("/artworks", params={"q": "night"})) == ["Starry Night"]
     assert titles(client.get("/artworks", params={"q": "FLOWERS"})) == ["Sunflowers"]
+    assert titles(client.get("/artworks", params={"q": "ゴッホ"})) == ["Starry Night"]
     res = client.get("/artworks", params={"artist_name": "Vincent van Gogh"})
     assert res.json()["total"] == 2
     assert titles(client.get("/artworks", params={"style": "Impressionism"})) == ["Water Lilies"]
@@ -50,6 +52,26 @@ def test_list_exclude_sketch(client):
     assert titles(res) == ["Starry Night", "Sunflowers", "Water Lilies"]
     res = client.get("/artworks", params={"exclude_sketch": True, "genre": "landscape"})
     assert res.json()["total"] == 2
+
+
+def test_list_famous(client, monkeypatch):
+    from wikiart import app
+
+    # 判定済みなのは Starry Night (p0_withinfo = 0.0667) だけ
+    assert client.get("/artworks", params={"famous": True}).json()["total"] == 0
+    monkeypatch.setattr(app, "FAMOUS_MAX_P0", 0.07)
+    assert titles(client.get("/artworks", params={"famous": True})) == ["Starry Night"]
+    res = client.get("/artworks", params={"famous": True, "genre": "still life"})
+    assert res.json()["total"] == 0
+    # 連作扱いになっても KEEP 件までは残る
+    monkeypatch.setattr(app, "FAMOUS_SERIES_SIZE", 1)
+    assert client.get("/artworks", params={"famous": True}).json()["total"] == 1
+    monkeypatch.setattr(app, "FAMOUS_SERIES_KEEP", 0)
+    assert client.get("/artworks", params={"famous": True}).json()["total"] == 0
+    monkeypatch.undo()
+    monkeypatch.setattr(app, "FAMOUS_MAX_P0", 0.07)
+    monkeypatch.setattr(app, "NON_PAINTING_GENRES", ["landscape"])
+    assert client.get("/artworks", params={"famous": True}).json()["total"] == 0
 
 
 def test_list_sort(client):
@@ -71,6 +93,7 @@ def test_detail(client):
     body = res.json()
     assert body["id"] == 2
     assert body["title"] == "Water Lilies"
+    assert body["artist_name_ja"] is None
     assert body["completion_year"] == "1906"
     assert body["artwork_url"] == "https://example.com/2"
     assert body["row"] == 2
@@ -121,7 +144,10 @@ def test_facets(client):
         {"value": "portrait, sketch and study", "count": 1},
         {"value": "still life", "count": 1},
     ]
-    assert body["artist_name"][0] == {"value": "Vincent van Gogh", "count": 2}
+    assert body["artist_name"][0] == {
+        "value": "Vincent van Gogh", "count": 2, "name_ja": "フィンセント・ファン・ゴッホ",
+    }
+    assert body["artist_name"][1]["name_ja"] is None
 
 
 def test_cors(client):

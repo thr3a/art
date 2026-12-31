@@ -63,6 +63,8 @@ class ArtworkSummary(BaseModel):
     id: int
     title: str | None
     artist_name: str | None
+    # 日本語表記。分からない作者は None
+    artist_name_ja: str | None
     year: str | None
     width: int | None
     height: int | None
@@ -70,8 +72,8 @@ class ArtworkSummary(BaseModel):
     bookmarked: bool = False
 
 
-SUMMARY_FIELDS = ["id", "title", "artist_name", "year", "width", "height"]
-SUMMARY_COLUMNS = "id, title, artist_name, year_as_string, width, height"
+SUMMARY_FIELDS = ["id", "title", "artist_name", "artist_name_ja", "year", "width", "height"]
+SUMMARY_COLUMNS = "id, title, artist_name, artist_name_ja, year_as_string, width, height"
 
 
 class ArtworkList(BaseModel):
@@ -100,6 +102,8 @@ class ArtworkDetail(BaseModel):
     id: int
     title: str | None
     artist_name: str | None
+    # 日本語表記。分からない作者は None
+    artist_name_ja: str | None
     completion_year: str | None
     year_as_string: str | None
     style: str | None
@@ -170,6 +174,79 @@ def load_fame(content_id: str) -> Fame | None:
         image_only=FameScore(**dict(zip(names, row[4:]))),
     )
 
+# 1. 有名度: 画像・題名・作者名を見せて判定した「ほとんど知られていない」の確率（題名ありの p0）が3%以下
+# 2. 年代: 1400〜1950年。年代不明の絵は、様式が分かっていて、それが Pop Art などこの範囲から外れる様式でなければ入れる
+# 3. 西洋の絵だけ: 浮世絵・新版画・水墨画など東洋の様式は外す
+# 4. 絵だけ: 彫刻・写真・デザイン・建築・広告などは外す。挿絵とポスターは残す
+# 5. 部分図は外す: 題名に detail が入っているもの
+# 6. 連作は3件まで: 同じ作者・同じ題名が6件以上あるとき（モネ「睡蓮」など）は、p0 が低い順に3件だけ残す
+FAMOUS_MAX_P0 = 0.03
+# 睡蓮のような連作は題名だけで別バージョンまで有名と判定されるので、
+# 同じ作者・題名が FAMOUS_SERIES_SIZE 件以上あるときは有名な順に FAMOUS_SERIES_KEEP 件だけ残す
+FAMOUS_SERIES_SIZE = 6
+FAMOUS_SERIES_KEEP = 3
+# 西洋絵画だけにするため外す様式とジャンル。挿絵とポスターは残す
+EASTERN_STYLES = [
+    "Ukiyo-e", "Shin-hanga", "Sōsaku hanga", "Ink and wash painting", "Nihonga", "Yamato-e",
+    "Kanō school style", "Nanga (Bunjinga)", "Sumi-e (Suiboku-ga)", "Gongbi", "New Ink Painting",
+    "Zen", "Joseon Dynasty", "Safavid Period", "Ottoman Period", "Timurid Period", "Mughal",
+    "Ilkhanid", "Nas-Taliq", "Ero guro",
+]
+NON_PAINTING_GENRES = [
+    "sculpture", "photo", "design", "installation", "architecture", "furniture", "utensil",
+    "jewelry", "advertisement", "mobile", "stabile", "ornament", "object", "performance",
+    "graffiti", "digital", "animation", "calligraphy", "artist's book",
+]
+# 1 つ目の引数は有名な順の content_id。
+# 年代不明の作品は、年代が分かる作品の 2/3 以上が範囲外の様式 (Pop Art など) なら外す
+FAMOUS_SQL = """
+    WITH styles AS (
+        SELECT unnest(string_split(style, ', ')) AS style, year FROM artworks WHERE year IS NOT NULL
+    ), out_of_range AS (
+        SELECT style FROM styles GROUP BY style
+        HAVING avg((year NOT BETWEEN 1400 AND 1950)::INT) >= 2 / 3
+    ), series AS (
+        SELECT artist_name, lower(title) AS title, count(*) AS n FROM artworks GROUP BY ALL
+    ), known AS (
+        SELECT unnest(ids) AS content_id, generate_subscripts(ids, 1) AS pos
+        FROM (SELECT ?::VARCHAR[] AS ids)
+    )
+    SELECT content_id
+    FROM artworks a JOIN known USING (content_id)
+        LEFT JOIN series s ON s.artist_name = a.artist_name AND s.title = lower(a.title)
+    WHERE NOT list_has_any(string_split(coalesce(style, ''), ', '), ?::VARCHAR[])
+        AND NOT list_has_any(string_split(coalesce(genre, ''), ', '), ?::VARCHAR[])
+        AND NOT regexp_matches(coalesce(a.title, ''), '\\bdetail\\b', 'i')
+        AND CASE WHEN year IS NOT NULL THEN year BETWEEN 1400 AND 1950
+            ELSE style IS NOT NULL AND NOT list_has_any(
+                string_split(style, ', '), (SELECT coalesce(list(style), []) FROM out_of_range)
+            ) END
+    QUALIFY coalesce(s.n, 1) < ? OR row_number() OVER (
+        PARTITION BY a.artist_name, lower(a.title) ORDER BY pos
+    ) <= ?
+"""
+
+
+def famous_content_ids() -> list[str]:
+    con = metadata_db()
+    if con is None:
+        return []
+    known = [
+        r[0]
+        for r in con.execute(
+            "SELECT content_id FROM metadata WHERE p0_withinfo <= ? ORDER BY p0_withinfo, content_id",
+            [FAMOUS_MAX_P0],
+        )
+    ]
+    rows = db().execute(
+        FAMOUS_SQL,
+        [
+            known, EASTERN_STYLES, NON_PAINTING_GENRES,
+            FAMOUS_SERIES_SIZE, FAMOUS_SERIES_KEEP,
+        ],
+    ).fetchall()
+    return [r[0] for r in rows]
+
 
 def build_where(
     q: str | None,
@@ -178,13 +255,15 @@ def build_where(
     year_to: int | None,
     year_unknown: bool = False,
     exclude_sketch: bool = False,
+    famous: bool = False,
 ) -> tuple[str, list]:
     clauses, params = [], []
     if q and (q := q.strip()):
         clauses.append(
-            "(title ILIKE ? OR artist_name ILIKE ? OR tags ILIKE ? OR description ILIKE ?)"
+            "(title ILIKE ? OR artist_name ILIKE ? OR artist_name_ja ILIKE ? "
+            "OR tags ILIKE ? OR description ILIKE ?)"
         )
-        params += [f"%{q}%"] * 4
+        params += [f"%{q}%"] * 5
     for column, value in filters.items():
         if value and (value := value.strip()):
             clauses.append(f"{column} = ?")
@@ -200,6 +279,9 @@ def build_where(
     if exclude_sketch:
         clauses.append("(genre IS NULL OR genre NOT LIKE ?)")
         params.append(f"%{SKETCH_GENRE}%")
+    if famous:
+        clauses.append("content_id IN (SELECT unnest(?::VARCHAR[]))")
+        params.append(famous_content_ids())
     return ("WHERE " + " AND ".join(clauses)) if clauses else "", params
 
 
@@ -216,6 +298,7 @@ def list_artworks(
     year_to: int | None = None,
     year_unknown: bool = False,
     exclude_sketch: bool = False,
+    famous: bool = False,
     sort: Sort = "id",
     seed: int = 0,
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
@@ -228,6 +311,7 @@ def list_artworks(
         year_to,
         year_unknown,
         exclude_sketch,
+        famous,
     )
     total = db().execute(f"SELECT count(*) FROM artworks {where}", params).fetchone()[0]
     order_params = [seed] if sort == "random" else []
@@ -249,10 +333,14 @@ class FacetValue(BaseModel):
     count: int
 
 
+class ArtistFacetValue(FacetValue):
+    name_ja: str | None
+
+
 class Facets(BaseModel):
     style: list[FacetValue]
     genre: list[FacetValue]
-    artist_name: list[FacetValue]
+    artist_name: list[ArtistFacetValue]
 
 
 # 作者不明の作品は artist_name がこの文字になっている
@@ -271,7 +359,17 @@ def load_facets() -> Facets:
         ).fetchall()
         return [FacetValue(value=v, count=n) for v, n in rows]
 
-    return Facets(style=values("style"), genre=values("genre"), artist_name=values("artist_name"))
+    names_ja = dict(
+        db().execute(
+            "SELECT artist_name, min(artist_name_ja) FROM artworks "
+            "WHERE artist_name_ja IS NOT NULL GROUP BY 1"
+        ).fetchall()
+    )
+    artists = [
+        ArtistFacetValue(value=a.value, count=a.count, name_ja=names_ja.get(a.value))
+        for a in values("artist_name")
+    ]
+    return Facets(style=values("style"), genre=values("genre"), artist_name=artists)
 
 
 @app.get("/up")

@@ -21,8 +21,8 @@ import { BookmarkIcon } from '../components/BookmarkIcon';
 import { FameBreakdown } from '../components/FameBreakdown';
 import { SaveToListModal } from '../components/SaveToListModal';
 
-// 表に出す項目 (bookmarked は保存ボタン、fame は FameBreakdown で示す)
-type Field = Exclude<keyof ArtworkDetail, 'bookmarked' | 'fame'>;
+// 表に出す項目 (artist_name_ja は作者の行、bookmarked は保存ボタン、fame は FameBreakdown で示す)
+type Field = Exclude<keyof ArtworkDetail, 'artist_name_ja' | 'bookmarked' | 'fame'>;
 
 const FIELD_LABELS: [Field, string][] = [
   ['artist_name', '作者'],
@@ -53,11 +53,12 @@ const FIELD_LABELS: [Field, string][] = [
 // 一覧の絞り込みにそのまま使える項目
 const FILTERABLE: Partial<Record<Field, string>> = { artist_name: 'artist_name', style: 'style', genre: 'genre' };
 
-const renderValue = (field: Field, value: string | number): ReactNode => {
+const renderValue = (field: Field, value: string | number, artistNameJa: string | null): ReactNode => {
   const text = String(value);
   const filterKey = FILTERABLE[field];
   if (filterKey) {
-    const label = field === 'artist_name' ? artistLabel(text) : text;
+    const artist = artistNameJa ? `${artistNameJa} (${text})` : artistLabel(text);
+    const label = field === 'artist_name' ? artist : text;
     return (
       <Anchor component={Link} to={`/?${new URLSearchParams({ [filterKey]: text }).toString()}`}>
         {label}
@@ -137,7 +138,7 @@ export default function Artwork() {
                       <Table.Th w={110} style={{ verticalAlign: 'top', whiteSpace: 'nowrap' }}>
                         {label}
                       </Table.Th>
-                      <Table.Td>{renderValue(field, value)}</Table.Td>
+                      <Table.Td>{renderValue(field, value, art.artist_name_ja)}</Table.Td>
                     </Table.Tr>
                   );
                 })}
