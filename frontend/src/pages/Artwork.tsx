@@ -17,6 +17,7 @@ import { IconArrowLeft } from '@tabler/icons-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { type ArtworkDetail, artistLabel, fetchArtwork, imageUrl } from '../api';
+import { AskClaude } from '../components/AskClaude';
 import { BookmarkIcon } from '../components/BookmarkIcon';
 import { FameBreakdown } from '../components/FameBreakdown';
 import { SaveToListModal } from '../components/SaveToListModal';
@@ -130,6 +131,7 @@ export default function Artwork() {
                 {art.bookmarked ? '保存済み' : '保存'}
               </Button>
             </Group>
+            <AskClaude art={art} />
             <FameBreakdown fame={art.fame} />
             <Table withRowBorders verticalSpacing='xs'>
               <Table.Tbody>
