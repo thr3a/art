@@ -176,6 +176,7 @@ def build_where(
     filters: dict[str, str | None],
     year_from: int | None,
     year_to: int | None,
+    year_unknown: bool = False,
     exclude_sketch: bool = False,
 ) -> tuple[str, list]:
     clauses, params = [], []
@@ -194,6 +195,8 @@ def build_where(
     if year_to is not None:
         clauses.append("year <= ?")
         params.append(year_to)
+    if year_unknown:
+        clauses.append("year IS NULL")
     if exclude_sketch:
         clauses.append("(genre IS NULL OR genre NOT LIKE ?)")
         params.append(f"%{SKETCH_GENRE}%")
@@ -211,6 +214,7 @@ def list_artworks(
     genre: str | None = None,
     year_from: int | None = None,
     year_to: int | None = None,
+    year_unknown: bool = False,
     exclude_sketch: bool = False,
     sort: Sort = "id",
     seed: int = 0,
@@ -222,6 +226,7 @@ def list_artworks(
         {"artist_name": artist_name, "style": style, "genre": genre},
         year_from,
         year_to,
+        year_unknown,
         exclude_sketch,
     )
     total = db().execute(f"SELECT count(*) FROM artworks {where}", params).fetchone()[0]

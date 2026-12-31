@@ -40,6 +40,7 @@ def test_list_filters(client):
     assert client.get("/artworks", params={"genre": "landscape"}).json()["total"] == 2
     res = client.get("/artworks", params={"year_from": 1889, "year_to": 1906})
     assert titles(res) == ["Starry Night", "Water Lilies"]
+    assert titles(client.get("/artworks", params={"year_unknown": True})) == ["Untitled"]
 
 
 def test_list_exclude_sketch(client):

@@ -40,7 +40,7 @@ const SORT_OPTIONS: { value: Sort; label: string }[] = [
   { value: 'random', label: 'ランダム' }
 ];
 
-const FILTER_KEYS = ['q', 'artist_name', 'style', 'genre', 'year_from', 'year_to'] as const;
+const FILTER_KEYS = ['q', 'artist_name', 'style', 'genre', 'year_from', 'year_to', 'year_unknown'] as const;
 
 // 年代の一発指定。押すと制作年 (から/まで) をこの範囲にする
 const ERAS: { label: string; from: number | null; to: number }[] = [
@@ -97,11 +97,14 @@ const Filters = ({ params, facets, onChange }: FiltersProps) => {
   const isEra = (era: (typeof ERAS)[number]) =>
     params.get('year_from') === (era.from === null ? null : String(era.from)) &&
     params.get('year_to') === String(era.to);
+  const isYearUnknown = params.get('year_unknown') === '1';
 
   const textUpdates = () => ({
     q: q.trim() || null,
     year_from: yearFrom === '' ? null : String(yearFrom),
-    year_to: yearTo === '' ? null : String(yearTo)
+    year_to: yearTo === '' ? null : String(yearTo),
+    // 制作年を入力したら「不明」の絞り込みは外す (両立しない)
+    year_unknown: isYearUnknown && yearFrom === '' && yearTo === '' ? '1' : null
   });
 
   const submit = (e: FormEvent) => {
@@ -185,7 +188,8 @@ const Filters = ({ params, facets, onChange }: FiltersProps) => {
                   onChange({
                     ...textUpdates(),
                     year_from: active || era.from === null ? null : String(era.from),
-                    year_to: active ? null : String(era.to)
+                    year_to: active ? null : String(era.to),
+                    year_unknown: null
                   })
                 }
               >
@@ -193,6 +197,20 @@ const Filters = ({ params, facets, onChange }: FiltersProps) => {
               </Chip>
             );
           })}
+          <Chip
+            size='xs'
+            checked={isYearUnknown}
+            onChange={() =>
+              onChange({
+                ...textUpdates(),
+                year_from: null,
+                year_to: null,
+                year_unknown: isYearUnknown ? null : '1'
+              })
+            }
+          >
+            不明
+          </Chip>
         </Group>
         <Checkbox
           label='習作 (sketch and study) を除外'
