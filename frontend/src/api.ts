@@ -105,6 +105,9 @@ export type Sort = (typeof SORTS)[number];
 
 export const isSort = (v: string | null): v is Sort => SORTS.some((s) => s === v);
 
+// 並び順 random の seed
+export const randomSeed = () => Math.floor(Math.random() * 1_000_000);
+
 // 作者不明の作品は artist_name がこの文字になっている
 const UNKNOWN_ARTIST = '￿';
 

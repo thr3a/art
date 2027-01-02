@@ -7,6 +7,7 @@ import Home from './pages/Home';
 import ListDetail from './pages/ListDetail';
 import Lists from './pages/Lists';
 import NotFound from './pages/NotFound';
+import Reels from './pages/Reels';
 import { theme } from './theme';
 
 export default function App() {
@@ -18,6 +19,7 @@ export default function App() {
           <Route path='/artworks/:id' element={<Artwork />} />
           <Route path='/lists' element={<Lists />} />
           <Route path='/lists/:id' element={<ListDetail />} />
+          <Route path='/reels' element={<Reels />} />
           <Route path='/about' element={<About />} />
           <Route path='*' element={<NotFound />} />
         </Routes>

@@ -17,7 +17,7 @@ import {
   TextInput,
   Title
 } from '@mantine/core';
-import { IconArrowsShuffle, IconBookmarks, IconSearch } from '@tabler/icons-react';
+import { IconArrowsShuffle, IconBookmarks, IconDeviceMobile, IconSearch } from '@tabler/icons-react';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -29,6 +29,7 @@ import {
   fetchFacets,
   isSort,
   PAGE_SIZE,
+  randomSeed,
   type Sort
 } from '../api';
 import { ArtworkGrid } from '../components/ArtworkGrid';
@@ -62,8 +63,6 @@ const ERAS: { label: string; from: number | null; to: number }[] = [
 const isPaintingOnly = (params: URLSearchParams) => params.get('all_genres') !== '1';
 
 const isFamousOnly = (params: URLSearchParams) => params.get('famous') === '1';
-
-const randomSeed = () => Math.floor(Math.random() * 1_000_000);
 
 const toOptions = (values: FacetValue[] | undefined) =>
   (values ?? []).map((f) => ({ value: f.value, label: `${f.value} (${f.count})` }));
@@ -320,9 +319,14 @@ export default function Home() {
               WikiArt Viewer
             </Link>
           </Title>
-          <Button component={Link} to='/lists' variant='default' leftSection={<IconBookmarks size={16} />}>
-            リスト
-          </Button>
+          <Group gap='xs'>
+            <Button component={Link} to='/reels' variant='default' leftSection={<IconDeviceMobile size={16} />}>
+              リール
+            </Button>
+            <Button component={Link} to='/lists' variant='default' leftSection={<IconBookmarks size={16} />}>
+              リスト
+            </Button>
+          </Group>
         </Group>
         {/* URL が変わったら入力欄を URL の値で作り直す */}
         <Filters key={search} params={params} facets={facets} onChange={updateFilters} />
